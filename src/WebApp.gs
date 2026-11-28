@@ -131,6 +131,7 @@ function apiDemarrage(jeton) {
     alertes: calculerAlertes_(ctx),
     progression: calculerProgression_(ctx.id),
     theme: lireTheme_(ctx.compte),
+    niveauxClub: niveauxClub_(),
   };
 
   if (ctx.estEncadrant) donnees.stats = calculerStatsClub_();

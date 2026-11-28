@@ -354,19 +354,34 @@ valent pour la blanche, la noire et la bleue).
   **Elle ne valide rien.**
 - **Passage de flèche** (dirigeants et admin) : *Score ▸ 🏹 Passage de flèche*. On coche
   les inscrits, on peut **ajouter un débutant sans compte** par son nom, on choisit le
-  niveau. Le passage part **en direct** comme une mini-compétition : les inscrits peuvent
+  niveau, puis **Officiel** (il valide le niveau) ou **Entraînement** (passage blanc, noté
+  de la même façon, qui ne valide rien). Le passage part **en direct** comme une mini-compétition : les inscrits peuvent
   noter leurs flèches sur leur téléphone. À la fin, chacun voit *Réussi* ou ce qu'il lui
   manque ; la partie d'un inscrit rejoint ses scores (moment « Passage de flèche »).
 - **Accueil ▸ Mes plumes et flèches** : pastilles pleines pour les niveaux obtenus, le
   prochain à viser, son meilleur entraînement, et un bouton *M'entraîner*. Les plumes ne
   s'affichent qu'aux U11/U13 ou à qui en a déjà passé.
-- **Passages notés** (dirigeants) : par personne, inscrite ou non, les niveaux obtenus ;
-  la liste des passages, avec suppression d'un passage noté par erreur.
-- **Barème des flèches** (dirigeants) : chaque ligne se modifie (distance, blason, volées,
+- **Progression ▸ Flèches** : pour chacun, ses plumes et flèches (obtenues, tentées,
+  meilleur entraînement, bouton *S'entraîner*). Pour les dirigeants, en dessous, les
+  **passages du club** : par personne, inscrite ou non, les niveaux obtenus ; la liste des
+  passages (officiels ou d'entraînement), avec suppression d'un passage noté par erreur,
+  et le bouton **⚙️ Barème**.
+- **Pastilles à côté des noms** (entête, classement, liste et fiche des inscrits) : la
+  plus haute plume et la plus haute flèche obtenues lors d'un passage officiel. Pleine =
+  obtenue ; en pointillés = à obtenir.
+- **Barème des flèches** (dirigeants, Progression ▸ Flèches ▸ ⚙️ Barème) : chaque ligne se modifie (distance, blason, volées,
   flèches, score, nombre de fois), se masque ou se supprime ; on peut ajouter un niveau ou
   **rétablir le barème FFTA**. Une ligne « Arc à poulies » remplace la ligne générale pour
   ces archers. Le barème du club vit dans l'onglet `Barème flèches`, créé au premier
   enregistrement.
+
+### Formulaire de la partie
+
+En tête du formulaire : le **type de fiche** (une partie, mini-compétition, passage de
+flèche — officiel ou entraînement) et la **saisie des flèches** (sur la cible, au clavier,
+score global) ; les réglages viennent ensuite. Les listes déroulantes coupent proprement
+un texte trop long au lieu de déborder sur le champ voisin. Les courbes des graphiques
+sont lissées (sans jamais dépasser les vraies valeurs) et remplies d'un dégradé.
 
 ### Calendrier
 

@@ -340,10 +340,11 @@ function appliquerDemarrage(d, depuisCache) {
     etat.identifiant = d.identifiant;
     etat.motDePasseParDefaut = d.motDePasseParDefaut;
     etat.motDePasseDefaut = d.motDePasseDefaut || '';
+    etat.niveauxClub = d.niveauxClub || {};
 
     document.getElementById('ecranConnexion').style.display = 'none';
     document.getElementById('app').style.display = '';
-    document.getElementById('enteteTitre').textContent = d.moi.prenom + ' ' + d.moi.nom;
+    document.getElementById('enteteTitre').innerHTML = esc(d.moi.prenom + ' ' + d.moi.nom) + badgesNiveaux(d.moi.id);
     document.getElementById('enteteSous').textContent =
       d.nomClub + ' · saison ' + d.saison + (d.estEncadrant ? ' · ' + d.role : '');
 
@@ -429,6 +430,7 @@ function afficherVue(b) {
     v.classList.toggle('active', v.id === 'vue' + vue);
   });
   window.scrollTo(0, 0);
+  if (vue === 'Progression') setTimeout(majDebordSousOnglets, 0);
 
   // Les deux derniers onglets ne chargent leurs données qu'à l'ouverture.
   if (vue === 'Calendrier') chargerCalendrier();
@@ -589,13 +591,44 @@ function carteFleches(r) {
     '</div>';
 }
 
-function ouvrirMesFleches() {
-  const r = etat.mesFleches;
-  if (!r) return;
+/** Progression ▸ Flèches, à l'endroit voulu. */
+function allerOngletFleches() {
+  allerA('Progression');
+  const b = document.querySelector('#sousOnglets button[data-sous="Fleches"]');
+  if (b) b.click();
+}
+
+function ouvrirMesFleches() { allerOngletFleches(); }
+
+/**
+ * Onglet Progression ▸ Flèches : les plumes et flèches de l'archer, puis,
+ * pour les dirigeants, les passages notés du club et le barème.
+ */
+function rendreOngletFleches() {
+  const zone = document.getElementById('flechesContenu');
+  if (!zone) return;
+  zone.innerHTML = '<div id="mesFlechesDetail"><div class="chargement">Chargement…</div></div>' +
+    (etat.estEncadrant ? '<div id="passagesClub"></div>' : '');
+  const poser = function (r) {
+    const ici = document.getElementById('mesFlechesDetail');
+    if (ici) ici.innerHTML = contenuMesFleches(r);
+  };
+  if (etat.mesFleches) poser(etat.mesFleches);
+  else {
+    api('apiMesFleches').then(function (r) {
+      if (!r.ok) { notifier(r.message, true); return; }
+      etat.mesFleches = r;
+      poser(r);
+    });
+  }
+  if (etat.estEncadrant) chargerPassagesClub();
+}
+
+function contenuMesFleches(r) {
   const liste = niveauxPourArme(r.niveaux || [], r.arme);
   const types = ['Plume', 'Flèche'].filter(function (t) { return t === 'Flèche' || plumesVisibles(r); });
-  modale('<h2>Mes plumes et flèches</h2>' +
-    '<p class="muet">Une plume ou une flèche s’obtient lors d’un passage noté par un encadrant. ' +
+  return '<div class="titre-section"><h2>Mes plumes et flèches</h2></div>' +
+    '<p class="muet">Une plume ou une flèche s’obtient lors d’un passage officiel noté par un encadrant. ' +
     'Seul, l’« Entraînement flèche » vous prépare : il compte comme une partie.</p>' +
     types.map(function (t) {
       return '<div class="titre-section"><h3>' + (t === 'Plume' ? 'Plumes' : 'Flèches') + '</h3></div><div class="carte">' +
@@ -610,11 +643,10 @@ function ouvrirMesFleches() {
             (n.meilleurEntrainement ? '<br>Meilleur entraînement : ' + n.meilleurEntrainement.score +
               ' (' + n.entrainements + ' partie' + (n.entrainements > 1 ? 's' : '') + ')' : '') + '</div></div>' +
             '<div class="valeur-classement">' + etatTexte +
-            (n.obtenue ? '' : '<br><button type="button" class="secondaire" onclick="fermerModale();entrainementFleche(\'' +
+            (n.obtenue ? '' : '<br><button type="button" class="secondaire" onclick="entrainementFleche(\'' +
               n.code + '\')">S’entraîner</button>') + '</div></div>';
         }).join('') + '</div>';
-    }).join('') +
-    '<button class="principal" onclick="fermerModale()">Fermer</button>');
+    }).join('');
 }
 
 /** Ouvre les réglages d'un « Entraînement flèche » au niveau demandé. */
@@ -740,10 +772,13 @@ function retablirBareme() {
   });
 }
 
-function ouvrirHistoriquePassages() {
-  modale('<h2>Passages notés</h2><div class="chargement">Chargement…</div>');
+function ouvrirHistoriquePassages() { allerOngletFleches(); }
+
+function chargerPassagesClub() {
+  const zone = document.getElementById('passagesClub');
+  if (zone && !etat.historiquePassages) zone.innerHTML = '<div class="chargement">Passages du club…</div>';
   api('apiHistoriquePassages').then(function (r) {
-    if (!r.ok) { notifier(r.message, true); fermerModale(); return; }
+    if (!r.ok) { notifier(r.message, true); return; }
     etat.historiquePassages = r;
     rendreHistoriquePassages();
   });
@@ -751,14 +786,16 @@ function ouvrirHistoriquePassages() {
 
 function rendreHistoriquePassages() {
   const r = etat.historiquePassages;
-  if (!r) return;
+  const zone = document.getElementById('passagesClub');
+  if (!r || !zone) return;
+  const entete = '<div class="titre-section"><h2>Passages du club</h2>' +
+    '<button type="button" class="secondaire petit" onclick="ouvrirBareme()">⚙️ Barème</button></div>';
   if (!r.total) {
-    modale('<h2>Passages notés</h2><div class="vide">Aucun passage pour l’instant.<br>' +
-      'Onglet Score ▸ « 🏹 Passage de flèche » pour en noter un.</div>' +
-      '<button class="principal" onclick="fermerModale()">Fermer</button>');
+    zone.innerHTML = entete + '<div class="carte"><div class="vide">Aucun passage pour l’instant.<br>' +
+      'Onglet Score ▸ « 🏹 Passage de flèche » pour en noter un.</div></div>';
     return;
   }
-  modale('<h2>Passages notés</h2>' +
+  zone.innerHTML = entete +
     '<div class="titre-section"><h3>Par archer</h3><span class="muet">' + r.personnes.length + '</span></div>' +
     '<div class="carte">' + r.personnes.map(function (p) {
       return '<div class="ligne" style="cursor:default"><div class="infos"><div class="nom">' + esc(p.nom) +
@@ -772,15 +809,16 @@ function rendreHistoriquePassages() {
     '<div class="titre-section"><h3>Derniers passages</h3><span class="muet">' + r.total + '</span></div>' +
     '<div class="carte">' + r.passages.map(function (p) {
       const n = niveauParCode(p.code) || { niveau: (p.niveau.split(' ')[1] || ''), type: /^PLUME/.test(p.code) ? 'Plume' : 'Flèche' };
-      return '<div class="ligne" style="cursor:default">' + pastilleNiveau(n, p.reussi) +
-        '<div class="infos"><div class="nom">' + esc(p.archer) + '</div>' +
-        '<div class="detail">' + dateFr(p.date) + ' · ' + esc(p.niveau) + ' · ' + p.distance + ' m · noté par ' +
-        esc(p.validePar) + '</div></div>' +
+      const valide = p.reussi && p.officiel !== false;
+      return '<div class="ligne" style="cursor:default">' + pastilleNiveau(n, valide) +
+        '<div class="infos"><div class="nom">' + esc(p.archer) +
+        (p.officiel === false ? ' <span class="puce orange">entraînement</span>' : '') + '</div>' +
+        '<div class="detail">' + dateFr(p.date) + ' · ' + esc(p.niveau) + ' · ' + p.distance + ' m · ' +
+        'noté par ' + esc(p.validePar) + '</div></div>' +
         '<div class="valeur-classement"><strong>' + p.score + '</strong>/' + p.seuil + '<br>' +
-        (p.reussi ? '✅' : '—') + ' <button type="button" class="vv-fermer" title="Supprimer ce passage" ' +
+        (valide ? '✅' : p.reussi ? '🎯' : '—') + ' <button type="button" class="vv-fermer" title="Supprimer ce passage" ' +
         'onclick="supprimerPassage(\'' + p.id + '\')">✕</button></div></div>';
-    }).join('') + '</div>' +
-    '<button class="principal" onclick="fermerModale()">Fermer</button>');
+    }).join('') + '</div>';
 }
 
 function supprimerPassage(id) {
@@ -795,7 +833,11 @@ function supprimerPassage(id) {
     if (!oui) return;
     api('apiSupprimerPassage', id).then(function (r) {
       notifier(r.message, !r.ok);
-      if (r.ok) { etat.mesFleches = null; ouvrirHistoriquePassages(); }
+      if (r.ok) {
+        etat.mesFleches = null;
+        chargerPassagesClub();
+        api('apiNiveauxClub').then(function (n) { if (n.ok) etat.niveauxClub = n.niveaux; });
+      }
     });
   });
 }
@@ -920,7 +962,7 @@ function rendreInscrits() {
     if (a.cotisation === 'Impayée') puces.push('<span class="puce rouge">cotisation</span>');
     return '<div class="ligne" onclick="ouvrirFiche(\'' + a.id + '\')">' +
       '<div class="pastille">' + esc(initiales(a.prenom, a.nom)) + '</div>' +
-      '<div class="infos"><div class="nom">' + esc(a.prenom + ' ' + a.nom) + '</div>' +
+      '<div class="infos"><div class="nom">' + esc(a.prenom + ' ' + a.nom) + badgesNiveaux(a.id) + '</div>' +
       '<div class="detail">' + esc([a.categorie, a.arme].filter(Boolean).join(' · ') || 'Fiche à compléter') + '</div></div>' +
       (puces.join(' ') || '<span class="muet">›</span>') + '</div>';
   }).join('');
@@ -948,7 +990,7 @@ function ouvrirFiche(id) {
 
     let html = '<div style="display:flex;gap:12px;align-items:center;margin-bottom:14px">' +
       avatar(a, 54) +
-      '<div><h2>' + esc(a.prenom + ' ' + a.nom) + '</h2>' +
+      '<div><h2>' + esc(a.prenom + ' ' + a.nom) + badgesNiveaux(a.id, true) + '</h2>' +
       '<div class="muet">' + esc([a.categorie, a.arme, a.statut].filter(Boolean).join(' · ')) + '</div>' +
       (peutModifier
         ? '<button class="secondaire" style="width:auto;padding:6px 11px;font-size:12.5px;margin-top:7px" ' +
@@ -1472,6 +1514,27 @@ function pastilleNiveau(n, obtenue, titre) {
     '"></span>';
 }
 
+/**
+ * Pastilles posées à côté d'un nom : la plus haute plume et la plus haute
+ * flèche obtenues lors d'un passage officiel. `toutes` : tous les niveaux.
+ */
+function badgesNiveaux(id, toutes) {
+  const codes = (etat.niveauxClub || {})[id];
+  if (!codes || !codes.length) return '';
+  const bareme = etat.ref.bareme || [];
+  const obtenus = bareme.filter(function (n) { return codes.indexOf(n.code) !== -1; });
+  let retenus = obtenus;
+  if (!toutes) {
+    retenus = ['Plume', 'Flèche'].map(function (t) {
+      const liste = obtenus.filter(function (n) { return n.type === t; });
+      return liste[liste.length - 1];
+    }).filter(Boolean);
+  }
+  if (!retenus.length) return '';
+  return '<span class="badges-nom" title="' + esc(obtenus.map(function (n) { return n.libelle; }).join(', ')) + '">' +
+    retenus.map(function (n) { return pastilleNiveau(n, true, n.libelle); }).join('') + '</span>';
+}
+
 /** Les plus jeunes commencent par les plumes. */
 function prochainNiveauCode(p) {
   if (!p) return '';
@@ -1572,7 +1635,30 @@ function infoPassage() {
   const n = niveauChoisi();
   if (!n) return null;
   return { code: n.code, libelle: n.libelle, type: n.type, niveau: n.niveau, arme: n.arme,
-    seuil: n.seuil, requis: n.requis, fois: n.fois };
+    seuil: n.seuil, requis: n.requis, fois: n.fois, officiel: etat.passageOfficiel !== false };
+}
+
+/** Passage officiel (il valide le niveau) ou passage d'entraînement (il ne valide rien). */
+function marquerOfficiel() {
+  const bloc = document.getElementById('officielPassage');
+  bloc.hidden = !competition.passage;
+  Array.prototype.forEach.call(bloc.querySelectorAll('button'), function (b) {
+    b.classList.toggle('actif', !!b.dataset.officiel === (etat.passageOfficiel !== false));
+    b.disabled = estEnDirect() && !estMaitreDirect();
+  });
+}
+
+document.getElementById('officielPassage').addEventListener('click', function (e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  etat.passageOfficiel = !!b.dataset.officiel;
+  marquerOfficiel();
+  majResumeReglages();
+  programmerReglagesDirect();
+});
+
+function libellePassage() {
+  return etat.passageOfficiel === false ? 'Passage d’entraînement' : 'Passage officiel';
 }
 
 function majDiscipline() {
@@ -3031,6 +3117,7 @@ function appliquerTypeSaisie(type) {
   competition.passage = type === 'passage' && !!etat.estEncadrant;
   marquerTypeSaisie();
   const discipline = document.getElementById('scoreDiscipline');
+  if (competition.passage && !etaitPassage) etat.passageOfficiel = true;
   if (competition.passage) {
     const d = (etat.ref.disciplines || []).filter(function (x) { return x.code === etat.ref.disciplineFleche; })[0];
     if (d && discipline.value !== d.label) {
@@ -3079,7 +3166,10 @@ function majTypeSaisie() {
   document.getElementById('typeSaisie').style.display =
     (etat.saisitPourAutres && !estEnDirect()) ? '' : 'none';
   marquerTypeSaisie();
-  document.getElementById('titreSaisie').textContent = competition.passage ? 'Passage de flèche'
+  marquerOfficiel();
+  const typeVisible = etat.saisitPourAutres && !estEnDirect();
+  document.querySelector('.choix-fiche > label').style.display = typeVisible ? '' : 'none';
+  document.getElementById('titreSaisie').textContent = competition.passage ? libellePassage()
     : (c ? 'Nouvelle mini-compétition' : 'Nouvelle partie');
   document.getElementById('blocParticipants').style.display =
     (c && etat.saisitPourAutres && !estEnDirect()) ? '' : 'none';
@@ -3313,7 +3403,7 @@ function majRecapReglages() {
       : esc(etat.moi ? etat.moi.prenom + ' ' + etat.moi.nom : ''));
   const titre = etat.modification
     ? 'Partie enregistrée, en modification'
-    : (competition.passage ? 'Passage de flèche' : competition.actif ? 'Mini-compétition' : 'Partie');
+    : (competition.passage ? libellePassage() : competition.actif ? 'Mini-compétition' : 'Partie');
   el.innerHTML = '<div class="titre"><strong>' + titre + '</strong>' +
     (estEnDirect()
       ? '<span class="puce vert">en direct</span>'
@@ -3526,6 +3616,7 @@ function appliquerReglagesPartie(r, seance) {
     remplirListesDiscipline();
   }
   competition.passage = !!r.passage;
+  if (r.passage) etat.passageOfficiel = r.passage.officiel !== false;
   majChampNiveau();
   if (r.niveau !== undefined) poser('scoreNiveau', r.niveau);
   majIndiceNiveau();
@@ -3595,7 +3686,8 @@ function lancerDirect() {
   api('apiOuvrirCompetition', {
     date: reglages.date,
     seance: reglages.seance || (competition.passage
-      ? 'Passage ' + (reglages.passage ? reglages.passage.libelle.toLowerCase() : 'de flèche') + ' du ' + dateFr(reglages.date)
+      ? (etat.passageOfficiel === false ? 'Entraînement au passage ' : 'Passage ') +
+        (reglages.passage ? reglages.passage.libelle.toLowerCase() : 'de flèche') + ' du ' + dateFr(reglages.date)
       : 'Mini-compétition du ' + dateFr(reglages.date)),
     reglages: reglages,
     cartes: cartes,
@@ -3884,7 +3976,8 @@ function envoyerCarteDirecte() {
 /** Clôture par l'encadrement : enregistrer les cartes, ou tout abandonner. */
 function terminerDirect() {
   confirmer({
-    titre: competition.passage ? 'Terminer le passage ?' : 'Terminer la mini-compétition ?',
+    titre: competition.passage ? (etat.passageOfficiel === false ? 'Terminer l’entraînement ?' : 'Terminer le passage ?')
+      : 'Terminer la mini-compétition ?',
     message: competition.passage
       ? 'Chaque archer ayant tiré reçoit son résultat. Les inscrits retrouvent aussi la partie dans leurs scores.'
       : 'Chaque archer ayant tiré recevra sa partie dans ses scores.',
@@ -3935,18 +4028,25 @@ function terminerDirect() {
 /** Résultat d'un passage : qui obtient sa plume ou sa flèche. */
 function afficherResultatPassage(r) {
   const n = r.niveau || {};
+  if (r.niveauxClub) {
+    etat.niveauxClub = r.niveauxClub;
+    if (etat.moi) document.getElementById('enteteTitre').innerHTML =
+      esc(etat.moi.prenom + ' ' + etat.moi.nom) + badgesNiveaux(etat.moi.id);
+  }
+  const blanc = r.officiel === false;
   modale('<h2>' + pastilleNiveau(n, true) + ' ' + esc(n.libelle || 'Passage de flèche') + '</h2>' +
+    (blanc ? '<p><span class="puce orange">Entraînement</span> Ce passage ne valide aucun niveau.</p>' : '') +
     '<p class="muet">' + esc(r.message) + ' Objectif : ' + n.seuil + ' points en ' + n.requis + ' flèches' +
     (n.fois > 1 ? ', ' + n.fois + ' fois' : '') + '.</p>' +
     '<div class="carte"><table class="tableau"><thead><tr><th>Archer</th><th>Score</th><th>Résultat</th></tr>' +
     '</thead><tbody>' + (r.classement || []).map(function (c) {
       return '<tr><td>' + esc(c.archer) + (c.libre ? ' <span class="muet">sans compte</span>' : '') + '</td>' +
         '<td><strong>' + c.score + '</strong>/' + c.max + '</td><td>' +
-        (c.reussi ? '✅ Réussi' : c.incomplet ? 'Incomplet (' + c.nbFleches + ' flèches)' : 'Pas encore, il manque ' + c.manque + ' pts') +
+        (c.reussi ? (blanc ? '✅ Score atteint' : '✅ Réussi') : c.incomplet ? 'Incomplet (' + c.nbFleches + ' flèches)' : 'Pas encore, il manque ' + c.manque + ' pts') +
         '</td></tr>';
     }).join('') + '</tbody></table></div>' +
     (n.fois > 1 ? '<p class="muet">Plume : le score doit être réalisé ' + n.fois + ' fois. Le suivi de chacun ' +
-      'est dans « Passages notés ».</p>' : '') +
+      'est dans Progression ▸ Flèches.</p>' : '') +
     ((r.echecs || []).length ? '<p class="muet">Non enregistré : ' + esc(r.echecs.join(' · ')) + '</p>' : '') +
     '<button class="principal" onclick="fermerModale()">Terminé</button>');
 }
@@ -4049,14 +4149,16 @@ function majBandeauDirect() {
   majVerrouReglages();
   const actions = document.getElementById('actionsDirect');
   if (actions) {
-    actions.style.display = (competition.actif && etat.saisitPourAutres && !estEnDirect()) ? '' : 'none';
+    // Seulement si un direct a été coupé : avant le premier lancement, « Valider » suffit.
+    actions.style.display = (competition.actif && etat.saisitPourAutres && !estEnDirect() &&
+      etat.reglagesValides) ? '' : 'none';
   }
 
   if (estEnDirect()) {
     const maitre = estMaitreDirect();
     el.style.display = '';
     el.innerHTML = '<span class="pastille-direct"></span>' +
-      '<span class="titre">' + (competition.passage ? 'Passage de flèche en direct' : 'En direct') + ' · ' +
+      '<span class="titre">' + (competition.passage ? libellePassage() + ' en direct' : 'En direct') + ' · ' +
         direct.participants.length + ' archer' + (direct.participants.length > 1 ? 's' : '') + '</span>' +
       (direct.majLe ? '<span class="muet">à jour à ' + direct.majLe.toLocaleTimeString('fr-FR') + '</span>' : '') +
       '<span class="muet">' + (maitre
@@ -4075,7 +4177,8 @@ function majBandeauDirect() {
     const c = etat.competitionProposee;
     el.style.display = '';
     el.innerHTML = '<span class="pastille-direct"></span>' +
-      '<span class="titre">' + (c.reglages && c.reglages.passage ? 'Passage de flèche en cours'
+      '<span class="titre">' + (c.reglages && c.reglages.passage
+        ? (c.reglages.passage.officiel === false ? 'Passage d’entraînement en cours' : 'Passage de flèche en cours')
         : 'Mini-compétition en cours') + '</span>' +
       '<span class="muet">' + esc(c.seance || '') + ' · ' + (c.participants || []).length + ' archers</span>' +
       '<button type="button" class="principal" onclick="rejoindreDirect()">Rejoindre</button>';
@@ -4656,9 +4759,21 @@ function supprimerScore(id) {
 
 /* ---------- Progression ---------- */
 
+/** Sous-onglets plus larges que l'écran : un fondu signale ceux qui restent à droite. */
+function majDebordSousOnglets() {
+  const el = document.getElementById('sousOnglets');
+  if (!el) return;
+  el.classList.toggle('suite-droite', el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  el.classList.toggle('suite-gauche', el.scrollLeft > 4);
+}
+document.getElementById('sousOnglets').addEventListener('scroll', majDebordSousOnglets, { passive: true });
+window.addEventListener('resize', majDebordSousOnglets);
+
 document.getElementById('sousOnglets').addEventListener('click', function (e) {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  setTimeout(majDebordSousOnglets, 350);
   Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) {
     x.classList.toggle('actif', x === b);
   });
@@ -4667,12 +4782,15 @@ document.getElementById('sousOnglets').addEventListener('click', function (e) {
   document.getElementById('statsContenu').style.display = vue === 'Stats' ? '' : 'none';
   document.getElementById('comparaisonContenu').style.display = vue === 'Comparer' ? '' : 'none';
   document.getElementById('classementContenu').style.display = vue === 'Classement' ? '' : 'none';
+  document.getElementById('flechesContenu').style.display = vue === 'Fleches' ? '' : 'none';
   if (vue === 'Classement') rendreClassement();
+  if (vue === 'Fleches') rendreOngletFleches();
   if (vue === 'Stats' && !etat.statsArcher) chargerStats(etat.moi.id);
   if (vue === 'Comparer' && !etat.comparaison) rendreComparaison();
 });
 
 function rafraichirProgression() {
+  setTimeout(majDebordSousOnglets, 0);
   chargerProgression(etat.progressionArcher || etat.moi.id);
 }
 
@@ -5765,13 +5883,16 @@ function dessinMesure(m, cible) {
       dessin += '<line x1="' + marge + '" x2="' + D + '" y1="' + y(p.v).toFixed(1) + '" y2="' + y(p.v).toFixed(1) +
         '" style="stroke:' + x.couleur + ';stroke-width:1.6;stroke-dasharray:5 3"/>';
     } else {
-      let d = '';
-      let leve = true;
+      // Un trou dans la série coupe la courbe : chaque morceau est lissé à part.
+      const morceaux = [[]];
       x.points.forEach(function (p, i) {
-        if (!p || p.v === null || p.v === undefined) { leve = true; return; }
-        d += (leve ? 'M' : 'L') + xSerie(x, i).toFixed(1) + ' ' + y(p.v).toFixed(1) + ' ';
-        leve = false;
+        if (!p || p.v === null || p.v === undefined) {
+          if (morceaux[morceaux.length - 1].length) morceaux.push([]);
+          return;
+        }
+        morceaux[morceaux.length - 1].push([xSerie(x, i), y(p.v)]);
       });
+      const d = morceaux.map(cheminLisse).join(' ');
       dessin += '<path class="trait" style="stroke:' + x.couleur + '" d="' + d + '"/>';
       if (x.points.length <= 60) {
         x.points.forEach(function (p, i) {
@@ -6131,6 +6252,59 @@ function grilleY(ech, y, L, marge, couleur) {
   }).join('');
 }
 
+/**
+ * Chemin lissé passant par chaque point (interpolation monotone de
+ * Fritsch-Carlson) : la courbe s'arrondit sans jamais dépasser les valeurs
+ * réelles — pas de faux pic entre deux parties. `pts` : [[x, y], …].
+ */
+function cheminLisse(pts) {
+  const n = pts.length;
+  if (!n) return '';
+  const f = function (v) { return v.toFixed(1); };
+  if (n < 3) {
+    return pts.map(function (p, i) { return (i ? 'L' : 'M') + f(p[0]) + ' ' + f(p[1]); }).join(' ');
+  }
+  const pentes = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dx = pts[i + 1][0] - pts[i][0];
+    pentes.push(dx ? (pts[i + 1][1] - pts[i][1]) / dx : 0);
+  }
+  const t = [pentes[0]];
+  for (let i = 1; i < n - 1; i++) {
+    t.push(pentes[i - 1] * pentes[i] <= 0 ? 0 : (pentes[i - 1] + pentes[i]) / 2);
+  }
+  t.push(pentes[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (!pentes[i]) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / pentes[i];
+    const b = t[i + 1] / pentes[i];
+    const h = a * a + b * b;
+    if (h > 9) {
+      const k = 3 / Math.sqrt(h);
+      t[i] = k * a * pentes[i];
+      t[i + 1] = k * b * pentes[i];
+    }
+  }
+  let d = 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]);
+  for (let i = 0; i < n - 1; i++) {
+    const dx = (pts[i + 1][0] - pts[i][0]) / 3;
+    d += ' C' + f(pts[i][0] + dx) + ' ' + f(pts[i][1] + t[i] * dx) + ' ' +
+      f(pts[i + 1][0] - dx) + ' ' + f(pts[i + 1][1] - t[i + 1] * dx) + ' ' +
+      f(pts[i + 1][0]) + ' ' + f(pts[i + 1][1]);
+  }
+  return d;
+}
+
+/** Dégradé sous la courbe : une définition par graphique, d'identifiant unique. */
+let numeroDegrade = 0;
+function degradeAire(couleur) {
+  const id = 'degrade' + (++numeroDegrade);
+  return { id: id, defs: '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" style="stop-color:' + (couleur || 'var(--accent)') + ';stop-opacity:.26"/>' +
+    '<stop offset="1" style="stop-color:' + (couleur || 'var(--accent)') + ';stop-opacity:0"/>' +
+    '</linearGradient></defs>' };
+}
+
 /** Courbe SVG d'une série chronologique (`cle` : 'moyenne' ou 'pct'). */
 function courbe(serie, cle) {
   const champ = cle || 'moyenne';
@@ -6144,20 +6318,19 @@ function courbe(serie, cle) {
   const x = function (i) { return marge + (i * (L - marge - 4)) / (pts.length - 1); };
   const y = function (v) { return basAxe - ((v - ech.bas) / (ech.haut - ech.bas)) * (basAxe - 8); };
 
-  const chemin = pts.map(function (p, i) {
-    return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[champ]).toFixed(1);
-  }).join(' ');
+  const chemin = cheminLisse(pts.map(function (p, i) { return [x(i), y(p[champ])]; }));
   const aire = chemin + ' L' + x(pts.length - 1).toFixed(1) + ' ' + basAxe +
     ' L' + marge + ' ' + basAxe + ' Z';
+  const degrade = degradeAire();
   const cercles = pts.map(function (p, i) {
     return '<circle class="pt" cx="' + x(i).toFixed(1) + '" cy="' + y(p[champ]).toFixed(1) + '" r="2.4">' +
       '<title>' + dateFr(p.date) + ' — ' + p.score + '/' + p.max +
       ' (' + p.moyenne + ' pts/flèche)</title></circle>';
   }).join('');
 
-  return '<svg class="courbe" viewBox="0 0 ' + L + ' ' + (H + 2) + '">' +
+  return '<svg class="courbe" viewBox="0 0 ' + L + ' ' + (H + 2) + '">' + degrade.defs +
     grilleY(ech, y, L, marge) +
-    '<path class="aire" d="' + aire + '"/><path class="trait" d="' + chemin + '"/>' + cercles +
+    '<path class="aire" style="fill:url(#' + degrade.id + ')" d="' + aire + '"/><path class="trait" d="' + chemin + '"/>' + cercles +
     '<line class="axe" x1="' + marge + '" y1="' + basAxe + '" x2="' + L + '" y2="' + basAxe + '"/>' +
     '<text class="graduation" x="' + marge + '" y="' + (H + 1) + '">' + dateFr(pts[0].date) + '</text>' +
     '<text class="graduation" x="' + L + '" y="' + (H + 1) + '" text-anchor="end">' +
@@ -6205,9 +6378,7 @@ function graphiqueVolees(volees) {
       '" height="' + Math.max(1, basAxe - sommet).toFixed(1) + '" rx="2"/>';
   }).join('');
 
-  const chemin = cumul.map(function (c, i) {
-    return (i ? 'L' : 'M') + centre(i).toFixed(1) + ' ' + y(c.valeur).toFixed(1);
-  }).join(' ');
+  const chemin = cheminLisse(cumul.map(function (c, i) { return [centre(i), y(c.valeur)]; }));
   const points = cumul.map(function (c, i) {
     return '<circle class="pt" cx="' + centre(i).toFixed(1) + '" cy="' + y(c.valeur).toFixed(1) + '" r="2.2"/>';
   }).join('');
@@ -6338,12 +6509,11 @@ function courbeEvolution(serie, club) {
   const x = function (i) { return marge + (i * (L - marge - 4)) / (n - 1); };
   const y = function (v) { return basAxe - ((v - ech.bas) / (ech.haut - ech.bas || 1)) * (basAxe - 8); };
   const trace = function (liste) {
-    return liste.map(function (v, i) {
-      return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1);
-    }).join(' ');
+    return cheminLisse(liste.map(function (v, i) { return [x(i), y(v)]; }));
   };
   const chemin = trace(valeurs);
   const aire = chemin + ' L' + x(n - 1).toFixed(1) + ' ' + basAxe + ' L' + marge + ' ' + basAxe + ' Z';
+  const degrade = degradeAire();
   const cercles = n <= 60 ? pts.map(function (p, i) {
     return '<circle class="pt" cx="' + x(i).toFixed(1) + '" cy="' + y(p.moyenne).toFixed(1) + '" r="2.2"/>';
   }).join('') : '';
@@ -6367,9 +6537,9 @@ function courbeEvolution(serie, club) {
   return (resume ? '<div style="margin-bottom:8px">' + resume + '</div>' : '') +
     '<div class="graphe-volees" data-volees="' + esc(JSON.stringify(donnees)) + '">' +
     '<div class="lecture" aria-live="polite"></div>' +
-    '<svg class="courbe" viewBox="0 0 ' + L + ' ' + (H + 2) + '">' +
+    '<svg class="courbe" viewBox="0 0 ' + L + ' ' + (H + 2) + '">' + degrade.defs +
     grilleY(ech, y, L, marge) +
-    '<path class="aire" d="' + aire + '"/><path class="trait" d="' + chemin + '"/>' +
+    '<path class="aire" style="fill:url(#' + degrade.id + ')" d="' + aire + '"/><path class="trait" d="' + chemin + '"/>' +
     '<path class="trait tendance" d="' + trace(glissante) + '"/>' + cercles +
     '<line class="axe" x1="' + marge + '" y1="' + basAxe + '" x2="' + L + '" y2="' + basAxe + '"/>' +
     '<text class="graduation" x="' + marge + '" y="' + (H + 1) + '">' + dateFr(pts[0].date) + '</text>' +
@@ -6401,9 +6571,7 @@ function courbeDouble(a, b) {
   const chemins = series.map(function (s) {
     const n = s.points.length;
     const x = function (i) { return marge + (i * (L - marge - 4)) / (n - 1); };
-    const d = s.points.map(function (p, i) {
-      return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.moyenne).toFixed(1);
-    }).join(' ');
+    const d = cheminLisse(s.points.map(function (p, i) { return [x(i), y(p.moyenne)]; }));
     return '<path class="trait" style="stroke:' + s.couleur + '" d="' + d + '"/>' +
       s.points.map(function (p, i) {
         return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.moyenne).toFixed(1) +
@@ -7696,7 +7864,8 @@ function afficherClassement() {
     return '<div class="ligne' + (l.moi ? ' moi' : '') + (ouvert ? ' deplie' : '') +
       '" onclick="deplierArcherClassement(\'' + l.id + '\')">' +
       '<span class="rang' + (rang <= 3 ? ' r' + rang : '') + '">' + rang + '</span>' +
-      '<div class="infos"><div class="nom">' + esc(l.nom) + (l.moi ? ' <span class="puce">vous</span>' : '') + '</div>' +
+      '<div class="infos"><div class="nom">' + esc(l.nom) + badgesNiveaux(l.id) +
+      (l.moi ? ' <span class="puce">vous</span>' : '') + '</div>' +
       '<div class="detail">' + l.parties + ' partie' + (l.parties > 1 ? 's' : '') + ' · ' +
       l.fleches.toLocaleString('fr-FR') + ' flèches · ' + (l.moyenneBrute || l.moyenne) + ' pts/fl.' +
       (l.categorie || l.arme ? ' · ' + esc([l.categorie, l.arme].filter(Boolean).join(' ')) : '') +

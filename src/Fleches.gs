@@ -173,6 +173,8 @@ function passages_() {
       scoreId: String(r['Score ID'] || ''),
       seance: String(r['Séance'] || ''),
       validePar: String(r['Validé par'] || ''),
+      // Colonne absente ou vide (passages notés avant l'option) : officiel.
+      officiel: !/^non$/i.test(String(r['Officiel'] || '').trim()),
     };
   });
 }
@@ -184,8 +186,8 @@ function memePersonne_(p, adherentId, nom) {
 }
 
 /**
- * Niveaux d'une personne. Une flèche est obtenue par un passage réussi à ce
- * niveau. Une plume l'est quand son score a été réalisé le nombre de fois
+ * Niveaux d'une personne. Une flèche est obtenue par un passage officiel
+ * réussi à ce niveau ; un passage d'entraînement ne valide jamais rien. Une plume l'est quand son score a été réalisé le nombre de fois
  * demandé, lors de passages de plume : un même score compte pour toutes les
  * plumes qu'il dépasse (127 points valent pour la blanche, la noire et la bleue).
  * `entrainements` : parties « Entraînement flèche » de l'archer, pour
@@ -198,12 +200,13 @@ function niveauxPersonne_(bareme, passages, entrainements) {
     let retenus;
     if (n.type === 'Plume') {
       retenus = passages.filter(function (p) {
+        if (p.officiel === false) return false;
         const origine = parCode[p.code];
         const plume = origine ? origine.type === 'Plume' : /^PLUME/.test(p.code);
         return plume && p.nbFleches >= n.requis && p.score >= n.seuil;
       });
     } else {
-      retenus = passages.filter(function (p) { return p.code === n.code && p.reussi; });
+      retenus = passages.filter(function (p) { return p.code === n.code && p.reussi && p.officiel !== false; });
     }
     retenus.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     const essais = passages.filter(function (p) { return p.code === n.code; });
@@ -293,6 +296,36 @@ function apiHistoriquePassages(jeton) {
   return { ok: true, passages: tous.slice(0, 200), personnes: resume, total: tous.length };
 }
 
+/**
+ * Niveaux obtenus par chaque inscrit : { adherentId: [codes] }, dans l'ordre
+ * du barème. Sert aux pastilles posées à côté des noms.
+ */
+function niveauxClub_() {
+  if (!ongletPresent_(SHEETS.PASSAGES)) return {};
+  const onglets = [SHEETS.PASSAGES, SHEETS.BAREME];
+  return memoCalcul_('niveauxClub', onglets, function () {
+    const bareme = bareme_();
+    const parArcher = {};
+    passages_().forEach(function (p) {
+      if (!p.adherentId) return;
+      (parArcher[p.adherentId] = parArcher[p.adherentId] || []).push(p);
+    });
+    const out = {};
+    Object.keys(parArcher).forEach(function (id) {
+      const obtenus = niveauxPersonne_(bareme, parArcher[id], [])
+        .filter(function (n) { return n.obtenue; })
+        .map(function (n) { return n.code; });
+      if (obtenus.length) out[id] = obtenus;
+    });
+    return out;
+  });
+}
+
+function apiNiveauxClub(jeton) {
+  contexte_(jeton);
+  return { ok: true, niveaux: niveauxClub_() };
+}
+
 /** Supprime un passage noté par erreur (la partie de l'inscrit reste dans ses scores). */
 function apiSupprimerPassage(jeton, id) {
   const ctx = contexte_(jeton);
@@ -319,7 +352,11 @@ function enregistrerPassage_(ctx, c) {
   ]) : null);
   if (!niveau) return { ok: false, message: 'Choisissez le niveau du passage.' };
 
-  if (!ongletPresent_(SHEETS.PASSAGES)) creerOnglet_(SHEETS.PASSAGES, COL_PASSAGES);
+  if (!ongletPresent_(SHEETS.PASSAGES) || headers_(SHEETS.PASSAGES).indexOf('Officiel') === -1) {
+    creerOnglet_(SHEETS.PASSAGES, COL_PASSAGES);
+  }
+  // Un passage « entraînement » se note comme un vrai, mais ne valide rien.
+  const officiel = p.officiel !== false;
   const date = r.date || c.date || isoDate_(now_());
   const seance = c.seance || ('Passage ' + niveau.libelle.toLowerCase() + ' du ' + date);
 
@@ -341,7 +378,7 @@ function enregistrerPassage_(ctx, c) {
     if (!part.libre) {
       const e = enregistrerScore_(ctx, {
         adherentId: part.id, fleches: fleches, impacts: impacts, date: date, seance: seance,
-        contexte: CONTEXTE_PASSAGE, discipline: r.discipline, distance: r.distance, blason: r.blason,
+        contexte: officiel ? CONTEXTE_PASSAGE : 'Entraînement', discipline: r.discipline, distance: r.distance, blason: r.blason,
         volees: r.volees, parVolee: r.parVolee, lieu: r.lieu, niveau: niveau.code,
       });
       if (!e.ok) { echecs.push(part.nom + ' : ' + e.message); return; }
@@ -366,6 +403,7 @@ function enregistrerPassage_(ctx, c) {
       'Séance': seance,
       'Validé par': ctx.nom,
       'Créé le': now_(),
+      'Officiel': officiel ? 'OUI' : 'NON',
     });
     resultats.push({
       archer: part.nom, libre: !!part.libre, score: score, max: fleches.length * POINTS_MAX_FLECHE,
@@ -382,8 +420,9 @@ function enregistrerPassage_(ctx, c) {
   log_('passage_enregistre', { niveau: niveau.code, archers: resultats.length }, ctx.id);
   const reussis = resultats.filter(function (x) { return x.reussi; }).length;
   return {
-    ok: true, passage: true, niveau: niveau, classement: resultats, echecs: echecs,
-    message: reussis + ' réussite' + (reussis > 1 ? 's' : '') + ' sur ' + resultats.length + ' passage' +
-      (resultats.length > 1 ? 's' : '') + '.',
+    ok: true, passage: true, officiel: officiel, niveau: niveau, classement: resultats, echecs: echecs,
+    niveauxClub: niveauxClub_(),
+    message: (officiel ? '' : 'Passage d’entraînement : ') + reussis + (officiel ? ' réussite' : ' score atteint') +
+      (reussis > 1 ? 's' : '') + ' sur ' + resultats.length + ' archer' + (resultats.length > 1 ? 's' : '') + '.',
   };
 }

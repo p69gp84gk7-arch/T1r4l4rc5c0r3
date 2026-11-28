@@ -345,5 +345,12 @@ verifie('après la jaune, arc à poulies : bronze poulies', ctx.prochainsNiveaux
 verifie('débutant sans compte reconnu par son nom', ctx.memePersonne_({ adherentId: '', archer: 'Léa Martin' }, '', ' léa martin '), true);
 verifie('inscrit reconnu par son identifiant', ctx.memePersonne_({ adherentId: 'ADH-1', archer: 'X' }, 'ADH-1'), true);
 
+const blanc = ctx.niveauxPersonne_(bareme, [
+  Object.assign(pass('FLECHE-BLANCHE', 300, 36, true, '2026-10-01'), { officiel: false }),
+  Object.assign(pass('PLUME-BLANCHE', 130, 18, true, '2026-10-01'), { officiel: false }),
+], []);
+verifie('passage d’entraînement : la flèche n’est pas obtenue', blanc.find(n => n.code === 'FLECHE-BLANCHE').obtenue, false);
+verifie('passage d’entraînement : la plume non plus', blanc.find(n => n.code === 'PLUME-BLANCHE').obtenue, false);
+
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
 process.exit(ko ? 1 : 0);
