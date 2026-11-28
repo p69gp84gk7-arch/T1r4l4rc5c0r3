@@ -348,7 +348,7 @@ function listeScores_(ctx, options) {
   liste.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   return {
     ok: true,
-    scores: liste.slice(0, opt.limite || 100),
+    scores: ajouterCompetitions_(liste.slice(0, opt.limite || 100)),
     total: liste.length,
     club: !cible,
   };
@@ -370,7 +370,7 @@ function apiSupprimerScore(jeton, id) {
 function derniersScoresClub_(limite) {
   const liste = readTable_(SHEETS.SCORES).map(serialiserScore_);
   liste.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-  return liste.slice(0, limite || 8);
+  return ajouterCompetitions_(liste.slice(0, limite || 8));
 }
 
 /**

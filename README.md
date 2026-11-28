@@ -411,9 +411,12 @@ moins 3 parties pour avoir un repère ; avant, la partie garde la couleur du th�
   connecté sur ses **3 dernières parties**.
 - Un archer qui ne voit pas les scores des autres ne reçoit que ses propres repères.
 
-Les archers d'**une même séance** (même jour, même nom de séance : mini-compétition,
-passage, séance du club) sont réunis dans **un seul encadrement**, classés, avec le
-meilleur en tête.
+Les archers d'**une même mini-compétition** sont réunis dans **un seul encadrement**,
+classés par score, places partagées en cas d'égalité (« 1= », « 🤝 Égalité »). Une
+mini-compétition est reconnue par son identifiant, jamais par son nom : deux
+mini-compétitions du même soir restent deux encadrements (leur nom par défaut porte
+désormais l'heure). Les anciennes sont retrouvées dans l'onglet Compétitions (même
+archer, même jour, même score).
 
 ### Calendrier
 

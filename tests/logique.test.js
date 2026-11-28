@@ -383,5 +383,43 @@ const avecBonus = ctx.scoreGeneral_({ moyenne: 8, couronnes: 120, repartition: {
 verifie('bonus : 2 victoires, une 2ᵉ place, 3 niveaux = 53 pts', avecBonus.total - avecBonus.base, 53);
 verifie('couronne d’un 8 : rouge, d’un M : manquée', [ctx.couronneDe_(8), ctx.couronneDe_(0)], ['rouge', 'manquee']);
 
+// --- Deux mini-compétitions le même soir, au même nom (cas réel du 28/11) ---
+{
+  const c2 = { console };
+  vm.createContext(c2);
+  ['Config.gs', 'Data.gs', 'Auth.gs', 'Cible.gs', 'Scores.gs', 'Statistiques.gs', 'Progression.gs'].forEach(function (f) {
+    vm.runInContext(fs.readFileSync(dir + '/' + f, 'utf8'), c2, { filename: f });
+  });
+  const fleches = (total) => { const t = []; let r = total; for (let i = 0; i < 30; i++) { const v = Math.min(10, Math.max(0, Math.round(r / (30 - i)))); t.push(v); r -= v; } return t; };
+  c2.__scores = [
+    { 'ID': 'S1', 'Date': '28/11/2026', 'AdhérentID': '1', 'Score': 238, 'Nb flèches': 30, 'Séance': 'Mini-compétition du 28/11/2026' },
+    { 'ID': 'S2', 'Date': '28/11/2026', 'AdhérentID': 'R', 'Score': 238, 'Nb flèches': 30, 'Séance': 'Mini-compétition du 28/11/2026' },
+    { 'ID': 'S3', 'Date': '28/11/2026', 'AdhérentID': '1', 'Score': 215, 'Nb flèches': 30, 'Séance': 'Mini-compétition du 28/11/2026' },
+    { 'ID': 'S4', 'Date': '28/11/2026', 'AdhérentID': 'R', 'Score': 235, 'Nb flèches': 30, 'Séance': 'Mini-compétition du 28/11/2026' },
+  ];
+  const carte = (t) => ({ fleches: fleches(t) });
+  c2.__competitions = [
+    { 'ID': 'CMP-A', 'Date': '2026-11-28', 'Statut': 'Enregistrée', 'Réglages': '{"date":"2026-11-28"}',
+      'Participants': JSON.stringify([{ id: '1' }, { id: 'R' }]), 'Cartes': JSON.stringify({ '1': carte(238), 'R': carte(238) }), 'Version': 1 },
+    { 'ID': 'CMP-B', 'Date': '2026-11-28', 'Statut': 'Enregistrée', 'Réglages': '{"date":"2026-11-28"}',
+      'Participants': JSON.stringify([{ id: '1' }, { id: 'R' }]), 'Cartes': JSON.stringify({ '1': carte(215), 'R': carte(235) }), 'Version': 1 },
+  ];
+  vm.runInContext(`
+    readTable_ = function (n) { return n === SHEETS.SCORES ? __scores : n === SHEETS.COMPETITIONS ? __competitions : []; };
+    ongletPresent_ = function () { return true; };
+    memoCalcul_ = function (cle, o, f) { return f(); };
+    ss_ = function () { return { getSpreadsheetTimeZone: function () { return 'Europe/Paris'; } }; };
+    Utilities = { formatDate: function (d) { var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); } };
+  `, c2);
+  const m = c2.competitionsDesScores_();
+  verifie('28/11 : deux mini-compétitions distinctes malgré le même nom', [m.S1.id, m.S3.id], ['CMP-A', 'CMP-B']);
+  verifie('28/11 : la première est un match nul (1ᵉʳ ex æquo tous les deux)', [m.S1.rang, m.S2.rang, m.S1.exAequo], [1, 1, true]);
+  verifie('28/11 : Rémy gagne la seconde', [m.S4.rang, m.S3.rang], [1, 2]);
+  const pod = c2.podiumsCompetitions_('');
+  verifie('28/11 : podiums — Vincent 1 victoire (nul) + 1 deuxième, Rémy 2 victoires',
+    [pod['1'].premier, pod['1'].deuxieme, pod.R.premier], [1, 1, 2]);
+}
+
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
 process.exit(ko ? 1 : 0);

@@ -3991,7 +3991,9 @@ function lancerDirect() {
     seance: reglages.seance || (competition.passage
       ? (etat.passageOfficiel === false ? 'Entraînement au passage ' : 'Passage ') +
         (reglages.passage ? reglages.passage.libelle.toLowerCase() : 'de flèche') + ' du ' + dateFr(reglages.date)
-      : 'Mini-compétition du ' + dateFr(reglages.date)),
+      // L'heure distingue deux mini-compétitions du même soir.
+      : 'Mini-compétition du ' + dateFr(reglages.date) + ', ' +
+        new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ')),
     reglages: reglages,
     cartes: cartes,
     archers: competition.archers.map(function (a) { return { id: a.id, nom: a.nom, libre: !!a.libre }; }),
@@ -4795,10 +4797,16 @@ function rafraichirReferences() {
 
 /**
  * Liste de parties. `o` : { club (nom de l'archer en tête), grouper (réunir
- * les archers d'une même séance), clic(s) (action au toucher) }.
- * Une mini-compétition ou un passage — même date, même nom de séance,
- * plusieurs archers — tient dans un seul encadrement, archers classés.
+ * les archers d'une même mini-compétition), clic(s) (action au toucher) }.
+ * Une mini-compétition tient dans un seul encadrement, archers classés. Elle
+ * est reconnue par son identifiant, jamais par son nom : deux mini-compétitions
+ * du même soir restent deux encadrements.
  */
+function placeTexte(s) {
+  if (!s.rang) return '';
+  return (s.rang === 1 ? '1ᵉʳ' : s.rang + 'ᵉ') + (s.exAequo ? ' ex æquo' : '');
+}
+
 function listeParties(scores, o) {
   o = o || {};
   const clic = function (s) { return o.clic ? ' onclick="' + o.clic(s) + '"' : ' style="cursor:default"'; };
@@ -4818,14 +4826,16 @@ function listeParties(scores, o) {
       (o.club ? ' · ' + esc(s.seance || s.discipline) + (s.distance ? ' · ' + s.distance + ' m' : '') : '') +
       (s.lieu && o.lieu ? ' · ' + esc(s.lieu) : '') +
       (s.contexte ? ' · ' + esc(s.contexte) : '') + (s.blason ? ' · ' + esc(s.blason) : '') +
-      (s.volees ? ' · ' + s.volees + '×' + s.parVolee : '') + '</div></div>' + scoreHtml(s) + '</div>';
+      (s.volees ? ' · ' + s.volees + '×' + s.parVolee : '') +
+      (s.rang ? ' · <strong>' + (s.rang === 1 ? '🏆 ' : '') + placeTexte(s) + '</strong> sur ' + s.nbCompetiteurs : '') +
+      '</div></div>' + scoreHtml(s) + '</div>';
   };
 
   // Regroupement par séance (même jour, même nom, plusieurs archers).
   const blocs = [];
   const index = {};
   scores.forEach(function (s) {
-    const cle = o.grouper && s.seance ? s.date + '|' + s.seance : null;
+    const cle = o.grouper && s.competition ? 'c|' + s.competition : null;
     if (cle && index[cle] !== undefined) { blocs[index[cle]].push(s); return; }
     if (cle) index[cle] = blocs.length;
     blocs.push([s]);
@@ -4834,7 +4844,8 @@ function listeParties(scores, o) {
   return blocs.map(function (b) {
     const archers = b.map(function (s) { return s.archer; }).filter(function (x, i, t) { return t.indexOf(x) === i; });
     if (b.length < 2 || archers.length < 2) return b.map(ligne).join('');
-    const tries = b.slice().sort(function (x, y) { return (y.moyenne - x.moyenne) || (y.score - x.score); });
+    const tries = b.slice().sort(function (x, y) { return (x.rang || 99) - (y.rang || 99) || (y.score - x.score); });
+    const gagnants = tries.filter(function (s) { return s.rang === 1; }).map(function (s) { return s.archer; });
     // Le cadre de la séance : la forme moyenne de ses archers ce jour-là.
     const ecarts = b.map(function (s) { return ecartPerso(s, s.adherentId); }).filter(function (z) { return z !== null; });
     const forme = ecarts.length ? ecarts.reduce(function (t, z) { return t + z; }, 0) / ecarts.length : null;
@@ -4843,10 +4854,14 @@ function listeParties(scores, o) {
       '<div class="groupe-entete"><div class="infos"><div class="nom">' + esc(s0.seance) + '</div>' +
       '<div class="detail">' + dateFr(s0.date) + (s0.contexte ? ' · ' + esc(s0.contexte) : '') +
       ' · ' + archers.length + ' archers</div></div>' +
-      '<span class="puce">🏆 ' + esc(tries[0].archer) + '</span></div>' +
-      tries.map(function (s, i) {
+      (gagnants.length
+        ? '<span class="puce">' + (gagnants.length > 1 ? '🤝 Égalité' : '🏆 ' + esc(gagnants[0])) + '</span>' : '') +
+      '</div>' +
+      tries.map(function (s) {
+        const rang = s.rang || 0;
         return '<div class="ligne partie compacte" style="--t:' + teintePartie(s, s.adherentId) + '"' + clic(s) + '>' +
-          '<span class="rang' + (i < 3 ? ' r' + (i + 1) : '') + '">' + (i + 1) + '</span>' +
+          '<span class="rang' + (rang && rang <= 3 ? ' r' + rang : '') + '"' +
+          (s.exAequo ? ' title="ex æquo"' : '') + '>' + (rang || '·') + (s.exAequo ? '=' : '') + '</span>' +
           '<div class="infos"><div class="nom">' + esc(s.archer) + badgesNiveaux(s.adherentId) + '</div>' +
           '<div class="detail">' + (s.distance ? s.distance + ' m' : esc(s.discipline || '')) +
           (s.blason ? ' · ' + esc(s.blason) : '') + '</div></div>' + scoreHtml(s) + '</div>';

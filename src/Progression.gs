@@ -117,7 +117,7 @@ function calculerProgressionSansCache_(adherentId) {
       };
     }),
     disciplines: disciplines,
-    seances: seances,
+    seances: ajouterCompetitions_(seances),
   };
 }
 
@@ -251,7 +251,7 @@ function apiProgressionClub(jeton) {
       derniereSortie: scores.length ? scores[scores.length - 1].date : '',
       evolution: evolutionParDate_(scores),
       disciplines: disciplines,
-      seances: seances,
+      seances: ajouterCompetitions_(seances),
     },
   };
 }
@@ -466,45 +466,92 @@ function scoreGeneral_(d) {
 }
 
 /**
- * Podiums de mini-compétition : { adherentId: { premier, deuxieme, troisieme } }.
- * Les parties enregistrées depuis cette version portent l'identifiant de leur
- * mini-compétition (colonne « Compétition ») ; les plus anciennes se
- * retrouvent dans l'onglet Compétitions (statut « Enregistrée »).
+ * Mini-compétition de chaque partie : { scoreId: { id, rang, nb, exAequo,
+ * adherentId, date } }. Une partie l'est par son identifiant (colonne
+ * « Compétition », remplie depuis cette version) ; les plus anciennes sont
+ * retrouvées dans l'onglet Compétitions : même archer, même jour, même score,
+ * même nombre de flèches. Deux mini-compétitions du même soir, au même nom,
+ * restent ainsi bien distinctes. Rang partagé en cas d'égalité.
  */
-function podiumsCompetitions_(depuis) {
-  const parCompetition = {};
-  readTable_(SHEETS.SCORES).forEach(function (r) {
-    const id = String(r['Compétition'] || '');
-    if (!id) return;
-    const date = isoDate_(r['Date']);
-    if (depuis && date < depuis) return;
-    (parCompetition[id] = parCompetition[id] || []).push({ id: String(r['AdhérentID']), score: toNumber_(r['Score']) });
+function competitionsDesScores_() {
+  return memoCalcul_('competitionsDesScores', [SHEETS.SCORES], function () {
+    const parCompetition = {};
+    const sansId = [];
+    readTable_(SHEETS.SCORES).forEach(function (r) {
+      const e = {
+        scoreId: String(r['ID']), adherentId: String(r['AdhérentID']), score: toNumber_(r['Score']),
+        // Date de cellule, ou texte « 28/11/2026 » tapé à la main.
+        nb: toNumber_(r['Nb flèches']), date: isoDate_(r['Date']) || isoDate_(parseDate_(r['Date'])),
+      };
+      const id = String(r['Compétition'] || '');
+      if (id) (parCompetition[id] = parCompetition[id] || []).push(e);
+      else sansId.push(e);
+    });
+    if (ongletPresent_(SHEETS.COMPETITIONS)) {
+      readTable_(SHEETS.COMPETITIONS).forEach(function (r) {
+        if (String(r['Statut']) !== 'Enregistrée' || parCompetition[String(r['ID'])]) return;
+        const c = serialiserCompetition_(r);
+        if (c.reglages.passage) return;
+        const date = isoDate_(c.reglages.date || c.date) || isoDate_(parseDate_(c.reglages.date || c.date));
+        const membres = [];
+        c.participants.forEach(function (p) {
+          const fl = ((c.cartes[p.id] || {}).fleches || []).filter(function (v) { return v !== null && v !== undefined; });
+          if (!fl.length) return;
+          const total = fl.reduce(function (t, v) { return t + Number(v); }, 0);
+          for (let k = 0; k < sansId.length; k++) {
+            const e = sansId[k];
+            if (!e.pris && e.adherentId === String(p.id) && e.date === date && e.score === total && e.nb === fl.length) {
+              e.pris = true;
+              membres.push(e);
+              break;
+            }
+          }
+        });
+        if (membres.length) parCompetition[c.id] = membres;
+      });
+    }
+    const out = {};
+    Object.keys(parCompetition).forEach(function (cid) {
+      const liste = parCompetition[cid];
+      if (liste.length < 2) return;
+      liste.sort(function (a, b) { return b.score - a.score; });
+      let rang = 0;
+      let precedent = null;
+      liste.forEach(function (e, i) {
+        if (e.score !== precedent) { rang = i + 1; precedent = e.score; }
+        out[e.scoreId] = {
+          id: cid, rang: rang, nb: liste.length, adherentId: e.adherentId, date: e.date,
+          exAequo: liste.filter(function (x) { return x.score === e.score; }).length > 1,
+        };
+      });
+    });
+    return out;
   });
-  if (ongletPresent_(SHEETS.COMPETITIONS)) {
-    readTable_(SHEETS.COMPETITIONS).forEach(function (r) {
-      if (String(r['Statut']) !== 'Enregistrée' || parCompetition[String(r['ID'])]) return;
-      const c = serialiserCompetition_(r);
-      if (c.reglages.passage) return;
-      if (depuis && c.date < depuis) return;
-      parCompetition[c.id] = c.participants.map(function (p) {
-        const fl = ((c.cartes[p.id] || {}).fleches || []).filter(function (v) { return v !== null && v !== undefined; });
-        return fl.length ? { id: String(p.id), score: fl.reduce(function (t, v) { return t + Number(v); }, 0) } : null;
-      }).filter(Boolean);
-    });
-  }
+}
+
+/** Ajoute à des parties sérialisées leur mini-compétition et leur place. */
+function ajouterCompetitions_(parties) {
+  const m = competitionsDesScores_();
+  (parties || []).forEach(function (s) {
+    const c = m[s.id];
+    if (!c) return;
+    s.competition = c.id;
+    s.rang = c.rang;
+    s.exAequo = c.exAequo;
+    s.nbCompetiteurs = c.nb;
+  });
+  return parties;
+}
+
+/** Podiums de mini-compétition : { adherentId: { premier, deuxieme, troisieme } }. */
+function podiumsCompetitions_(depuis) {
+  const m = competitionsDesScores_();
   const out = {};
-  Object.keys(parCompetition).forEach(function (cid) {
-    const liste = parCompetition[cid];
-    if (liste.length < 2) return;
-    liste.sort(function (a, b) { return b.score - a.score; });
-    let rang = 0;
-    let precedent = null;
-    liste.forEach(function (p, i) {
-      if (p.score !== precedent) { rang = i + 1; precedent = p.score; }   // ex æquo : même place
-      if (rang > 3) return;
-      const o = out[p.id] = out[p.id] || { premier: 0, deuxieme: 0, troisieme: 0 };
-      o[['premier', 'deuxieme', 'troisieme'][rang - 1]]++;
-    });
+  Object.keys(m).forEach(function (scoreId) {
+    const e = m[scoreId];
+    if (e.rang > 3 || (depuis && e.date < depuis)) return;
+    const o = out[e.adherentId] = out[e.adherentId] || { premier: 0, deuxieme: 0, troisieme: 0 };
+    o[['premier', 'deuxieme', 'troisieme'][e.rang - 1]]++;
   });
   return out;
 }
