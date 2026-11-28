@@ -348,60 +348,165 @@ function referencesArchers_() {
 }
 
 /**
- * Niveau général : un score, pas une note. On l'exprime comme un vrai résultat
- * de tir — les points qu'obtiendrait l'archer sur 60 flèches à 18 m, blason de
- * 40 cm (la référence ×1 de la pondération), soit 600 au maximum. Il réunit :
- *  - la moyenne par flèche des parties, chacune pesée par son nombre de flèches
- *    et par sa fraîcheur (une partie de trois mois compte moitié moins) : 70 % ;
- *  - la moyenne des trois meilleures parties, ce dont l'archer est capable : 30 % ;
- *  - la régularité : chaque point d'écart-type d'une partie à l'autre retire
- *    un quart de point par flèche ;
- *  - la fiabilité : avec peu de flèches, le niveau est rapproché de celui du
- *    club (une seule bonne partie ne fait pas un champion) ; au-delà de
- *    quelques parties, ce rapprochement devient négligeable.
+ * Niveau général : un barème en points (1000 au total), où chaque résultat
+ * rapporte des points selon une échelle fixe — aucune comparaison aux autres
+ * archers, aucune perte avec le temps. Les composantes absentes (flèches non
+ * pointées : pas de centrage ni de périmètre ; score global : pas de couronnes)
+ * ne pénalisent pas : le total est ramené sur 1000 à partir de celles connues.
+ * S'y ajoutent des bonus : places sur les podiums de mini-compétition, plumes
+ * et flèches de progression obtenues.
+ *
+ * Les points de chaque composante :
+ *  - moyenne par flèche : 30 pts par point (10 de moyenne = 300) ;
+ *  - couronnes : 2 pts par % de jaune, 1 par % de rouge, 0,4 par % de bleu,
+ *    0 pour le noir, −0,5 par % de blanc, −2 par % de flèches manquées ;
+ *  - 10 : 1 pt par % de 10 (50 au plus) ;
+ *  - meilleur score : 1 pt par % du maximum ; meilleure volée : 0,5 pt par % ;
+ *  - centrage moyen : 60 pts à 0 cm, 0 à 10 cm ; meilleur centrage : 20 à 0 cm, 0 à 4 cm ;
+ *  - périmètre moyen : 60 pts jusqu'à 8 cm, 0 à 80 cm ; meilleur : 20 jusqu'à 4 cm, 0 à 40 cm ;
+ *  - régularité (écart d'une partie à l'autre, 3 parties au moins) : 60 pts à 0, 0 à 1,5 ;
+ *  - expérience : jusqu'à 60 pts pour les flèches tirées (5000) et 20 pour les parties (50).
+ * Les centimètres sont ramenés à 18 m, les points à la difficulté de référence
+ * (classement pondéré).
  */
-const NIVEAU_GENERAL = {
-  flechesReference: 60,     // résultat exprimé sur 60 flèches
-  demiVieJours: 90,         // une partie de 90 jours pèse moitié moins
-  partMoyenne: 0.7,
-  partMeilleures: 0.3,
-  nbMeilleures: 3,
-  penaliteEcart: 0.25,      // points par flèche retirés par point d'écart-type
-  flechesFiabilite: 90,     // à 90 flèches, fiabilité de 50 %
+const BAREME_GENERAL = {
+  total: 1000,
+  couronnes: { jaune: 2, rouge: 1, bleu: 0.4, noir: 0, blanc: -0.5, manquee: -2 },
+  bonus: { premier: 15, deuxieme: 8, troisieme: 4, niveau: 5 },
 };
 
-/** Niveau d'un archer avant le rapprochement vers le club. `parties` : { date, moyenne, fleches }. */
-function niveauArcher_(parties, aujourdhui) {
-  const N = NIVEAU_GENERAL;
-  const ref = aujourdhui || isoDate_(now_());
-  const jours = function (iso) {
-    return Math.max(0, (new Date(ref + 'T12:00:00') - new Date(String(iso) + 'T12:00:00')) / 86400000);
-  };
-  let somme = 0, poidsTotal = 0, flechesEffectives = 0;
-  parties.forEach(function (p) {
-    const fraicheur = Math.pow(0.5, jours(p.date) / N.demiVieJours);
-    const poids = p.fleches * fraicheur;
-    somme += p.moyenne * poids;
-    poidsTotal += poids;
-    // La fiabilité compte toutes les flèches tirées : une partie ancienne
-    // reste une preuve de niveau, c'est seulement son poids qui baisse.
-    flechesEffectives += p.fleches;
+/** Couronne d'une valeur de flèche. */
+function couronneDe_(v) {
+  return v >= 9 ? 'jaune' : v >= 7 ? 'rouge' : v >= 5 ? 'bleu' : v >= 3 ? 'noir' : v >= 1 ? 'blanc' : 'manquee';
+}
+
+/** Points de couronnes d'une répartition {0..10: nombre}, avant plafonnement. */
+function pointsCouronnes_(zones) {
+  const t = BAREME_GENERAL.couronnes;
+  let total = 0;
+  let pts = 0;
+  ZONES.forEach(function (v) {
+    const n = Number(zones[v]) || 0;
+    total += n;
+    pts += n * t[couronneDe_(v)];
   });
-  if (!poidsTotal) return null;
-  const moyenneRecente = somme / poidsTotal;
-  const meilleures = parties.map(function (p) { return p.moyenne; }).sort(function (a, b) { return b - a; })
-    .slice(0, N.nbMeilleures);
-  const potentiel = meilleures.reduce(function (t, v) { return t + v; }, 0) / meilleures.length;
-  let ecart = 0;
-  if (parties.length >= 3) {
-    const m = parties.reduce(function (t, p) { return t + p.moyenne; }, 0) / parties.length;
-    ecart = Math.sqrt(parties.reduce(function (t, p) { return t + (p.moyenne - m) * (p.moyenne - m); }, 0) / parties.length);
-  }
-  const valeur = Math.max(0, N.partMoyenne * moyenneRecente + N.partMeilleures * potentiel - N.penaliteEcart * ecart);
+  return total ? (pts / total) * 100 : null;
+}
+
+const borne_ = function (x) { return Math.max(0, Math.min(1, x)); };
+const echelleLog_ = function (n, plein) { return borne_(Math.log(1 + n) / Math.log(1 + plein)); };
+
+/**
+ * Points du niveau général d'un archer. `d` : moyenne, couronnes (pts/100
+ * flèches, ou null), repartition (% par couronne), tauxDix, meilleurPct,
+ * meilleureVoleePct, centrageMoyen, meilleurCentrage, perimetreMoyen,
+ * meilleurPerimetre, regularite (null sous 3 parties), fleches, parties,
+ * podiums { premier, deuxieme, troisieme }, niveaux.
+ */
+function scoreGeneral_(d) {
+  const nul = function (v) { return v === null || v === undefined || !isFinite(v); };
+  const r = function (v, n) { const p = Math.pow(10, n || 0); return Math.round(v * p) / p; };
+  const c = [
+    { code: 'moyenne', libelle: 'Moyenne par flèche', max: 300, v: d.moyenne,
+      pts: function (v) { return v * 30; }, texte: function (v) { return r(v, 2) + ' pts/fl.'; } },
+    { code: 'couronnes', libelle: 'Couronnes (jaune, rouge, bleu… manquées)', max: 200, v: d.couronnes,
+      pts: function (v) { return Math.max(0, Math.min(200, v)); },
+      texte: function () {
+        const p = d.repartition || {};
+        return ['jaune', 'rouge', 'bleu', 'noir', 'blanc', 'manquee'].map(function (k) {
+          return (k === 'manquee' ? 'manquées' : k) + ' ' + r(p[k] || 0, 0) + ' %';
+        }).join(' · ');
+      } },
+    { code: 'dix', libelle: 'Taux de 10', max: 50, v: d.tauxDix,
+      pts: function (v) { return Math.min(50, v); }, texte: function (v) { return r(v, 1) + ' %'; } },
+    { code: 'meilleurScore', libelle: 'Meilleur score', max: 100, v: d.meilleurPct,
+      pts: function (v) { return v; }, texte: function (v) { return r(v, 1) + ' %'; } },
+    { code: 'meilleureVolee', libelle: 'Meilleure volée', max: 50, v: d.meilleureVoleePct,
+      pts: function (v) { return v / 2; }, texte: function (v) { return r(v, 1) + ' %'; } },
+    { code: 'centrageMoyen', libelle: 'Centrage moyen', max: 60, v: d.centrageMoyen,
+      pts: function (v) { return 60 * borne_(1 - v / 10); }, texte: function (v) { return r(v, 1) + ' cm'; } },
+    { code: 'meilleurCentrage', libelle: 'Meilleur centrage', max: 20, v: d.meilleurCentrage,
+      pts: function (v) { return 20 * borne_(1 - v / 4); }, texte: function (v) { return r(v, 1) + ' cm'; } },
+    { code: 'perimetreMoyen', libelle: 'Périmètre moyen', max: 60, v: d.perimetreMoyen,
+      pts: function (v) { return 60 * borne_(1 - (v - 8) / 72); }, texte: function (v) { return r(v, 1) + ' cm'; } },
+    { code: 'meilleurPerimetre', libelle: 'Meilleur périmètre', max: 20, v: d.meilleurPerimetre,
+      pts: function (v) { return 20 * borne_(1 - (v - 4) / 36); }, texte: function (v) { return r(v, 1) + ' cm'; } },
+    { code: 'regularite', libelle: 'Régularité', max: 60, v: d.regularite,
+      pts: function (v) { return 60 * borne_(1 - v / 1.5); }, texte: function (v) { return '± ' + r(v, 2); } },
+    { code: 'fleches', libelle: 'Flèches tirées', max: 60, v: d.fleches,
+      pts: function (v) { return 60 * echelleLog_(v, 5000); }, texte: function (v) { return String(v); } },
+    { code: 'parties', libelle: 'Parties', max: 20, v: d.parties,
+      pts: function (v) { return 20 * echelleLog_(v, 50); }, texte: function (v) { return String(v); } },
+  ];
+  let obtenus = 0;
+  let possibles = 0;
+  const composantes = c.map(function (x) {
+    if (nul(x.v)) return { code: x.code, libelle: x.libelle, max: x.max, absent: true };
+    const pts = x.pts(x.v);
+    obtenus += pts;
+    possibles += x.max;
+    return { code: x.code, libelle: x.libelle, max: x.max, points: r(pts, 1), valeur: x.texte(x.v) };
+  });
+  const base = possibles ? (obtenus * BAREME_GENERAL.total) / possibles : 0;
+  const b = BAREME_GENERAL.bonus;
+  const pod = d.podiums || {};
+  const bonus = [];
+  if (pod.premier) bonus.push({ libelle: pod.premier + ' mini-compétition' + (pod.premier > 1 ? 's' : '') + ' gagnée' + (pod.premier > 1 ? 's' : ''), points: pod.premier * b.premier });
+  if (pod.deuxieme) bonus.push({ libelle: pod.deuxieme + ' fois 2ᵉ', points: pod.deuxieme * b.deuxieme });
+  if (pod.troisieme) bonus.push({ libelle: pod.troisieme + ' fois 3ᵉ', points: pod.troisieme * b.troisieme });
+  if (d.niveaux) bonus.push({ libelle: d.niveaux + ' plume' + (d.niveaux > 1 ? 's' : '') + ' ou flèche' + (d.niveaux > 1 ? 's' : '') + ' obtenue' + (d.niveaux > 1 ? 's' : ''), points: d.niveaux * b.niveau });
+  const totalBonus = bonus.reduce(function (t, x) { return t + x.points; }, 0);
   return {
-    valeur: valeur, moyenneRecente: moyenneRecente, potentiel: potentiel, ecart: ecart,
-    flechesEffectives: flechesEffectives,
+    total: Math.round(base + totalBonus),
+    base: Math.round(base),
+    ramene: possibles < BAREME_GENERAL.total,
+    composantes: composantes,
+    bonus: bonus,
   };
+}
+
+/**
+ * Podiums de mini-compétition : { adherentId: { premier, deuxieme, troisieme } }.
+ * Les parties enregistrées depuis cette version portent l'identifiant de leur
+ * mini-compétition (colonne « Compétition ») ; les plus anciennes se
+ * retrouvent dans l'onglet Compétitions (statut « Enregistrée »).
+ */
+function podiumsCompetitions_(depuis) {
+  const parCompetition = {};
+  readTable_(SHEETS.SCORES).forEach(function (r) {
+    const id = String(r['Compétition'] || '');
+    if (!id) return;
+    const date = isoDate_(r['Date']);
+    if (depuis && date < depuis) return;
+    (parCompetition[id] = parCompetition[id] || []).push({ id: String(r['AdhérentID']), score: toNumber_(r['Score']) });
+  });
+  if (ongletPresent_(SHEETS.COMPETITIONS)) {
+    readTable_(SHEETS.COMPETITIONS).forEach(function (r) {
+      if (String(r['Statut']) !== 'Enregistrée' || parCompetition[String(r['ID'])]) return;
+      const c = serialiserCompetition_(r);
+      if (c.reglages.passage) return;
+      if (depuis && c.date < depuis) return;
+      parCompetition[c.id] = c.participants.map(function (p) {
+        const fl = ((c.cartes[p.id] || {}).fleches || []).filter(function (v) { return v !== null && v !== undefined; });
+        return fl.length ? { id: String(p.id), score: fl.reduce(function (t, v) { return t + Number(v); }, 0) } : null;
+      }).filter(Boolean);
+    });
+  }
+  const out = {};
+  Object.keys(parCompetition).forEach(function (cid) {
+    const liste = parCompetition[cid];
+    if (liste.length < 2) return;
+    liste.sort(function (a, b) { return b.score - a.score; });
+    let rang = 0;
+    let precedent = null;
+    liste.forEach(function (p, i) {
+      if (p.score !== precedent) { rang = i + 1; precedent = p.score; }   // ex æquo : même place
+      if (rang > 3) return;
+      const o = out[p.id] = out[p.id] || { premier: 0, deuxieme: 0, troisieme: 0 };
+      o[['premier', 'deuxieme', 'troisieme'][rang - 1]]++;
+    });
+  });
+  return out;
 }
 
 /**
@@ -417,7 +522,7 @@ function apiClassementClub(jeton, filtres) {
   const f = filtres || {};
   // Le classement parcourt toutes les parties de tous les archers : on le
   // garde tant que ni les scores ni la liste des inscrits n'ont bougé.
-  const r = memoCalcul_('classement|' + JSON.stringify(f), [SHEETS.SCORES, SHEETS.ADHERENTS, SHEETS.PARAMETRES], function () {
+  const r = memoCalcul_('classement|' + JSON.stringify(f), [SHEETS.SCORES, SHEETS.ADHERENTS, SHEETS.PARAMETRES, SHEETS.PASSAGES], function () {
     return calculerClassementClub_(f);
   });
   // Le classement est le même pour tout le monde : seule la ligne « moi »
@@ -446,6 +551,8 @@ function calculerClassementClub_(filtres) {
       id: String(r['ID']), nom: r['Prénom'] + ' ' + r['Nom'],
       categorie: String(r['Catégorie'] || ''), arme: String(r['Arme'] || ''),
       fleches: 0, points: 0, dix: 0, pointsBruts: 0, moyennes: [], ecarts: [], perimetres: [], liste: [],
+      couronnesPts: 0, couronnesFleches: 0, dixZones: 0,
+      repartition: { jaune: 0, rouge: 0, bleu: 0, noir: 0, blanc: 0, manquee: 0 },
       meilleurScore: null, meilleureVolee: null, meilleurCentrage: null, meilleurPerimetre: null,
     };
   });
@@ -468,6 +575,15 @@ function calculerClassementClub_(filtres) {
     a.pointsBruts += s.score;
     a.dix += s.dix * k;
     a.moyennes.push(s.moyenne * k);
+    if (s.avecZones) {
+      const zonesTotal = ZONES.reduce(function (t, v) { return t + (Number(s.zones[v]) || 0); }, 0);
+      if (zonesTotal) {
+        a.couronnesPts += pointsCouronnes_(s.zones) * k * zonesTotal;
+        a.couronnesFleches += zonesTotal;
+        a.dixZones += (Number(s.zones[10]) || 0) * k;
+        ZONES.forEach(function (v) { a.repartition[couronneDe_(v)] += Number(s.zones[v]) || 0; });
+      }
+    }
     const pct = arrondi(s.pourcentage * k, 1);
     if (!a.meilleurScore || pct > a.meilleurScore.pct) {
       a.meilleurScore = Object.assign({ score: s.score, max: s.max, pct: pct, pctBrut: s.pourcentage }, partie);
@@ -539,34 +655,40 @@ function calculerClassementClub_(filtres) {
       };
     });
 
-  // Niveau général (voir NIVEAU_GENERAL) : chaque archer, puis le
-  // rapprochement vers la moyenne du club selon le nombre de flèches.
-  const N = NIVEAU_GENERAL;
-  const aujourdhui = isoDate_(now_());
-  const bruts = lignes.map(function (l) {
-    return niveauArcher_(l.liste.map(function (p) {
-      return { date: p.date, moyenne: p.moyenne, fleches: p.fleches };
-    }), aujourdhui);
-  });
-  const valeurs = bruts.filter(Boolean).map(function (b) { return b.valeur; });
-  const club = valeurs.length ? valeurs.reduce(function (t, v) { return t + v; }, 0) / valeurs.length : 0;
-  lignes.forEach(function (l, k) {
-    const b = bruts[k];
-    if (!b) { l.indice = null; return; }
-    const fiabilite = b.flechesEffectives / (b.flechesEffectives + N.flechesFiabilite);
-    const niveau = fiabilite * b.valeur + (1 - fiabilite) * club;
-    l.indice = Math.round(niveau * N.flechesReference);
-    l.niveau = {
-      parFleche: arrondi(niveau, 2),
-      moyenneRecente: arrondi(b.moyenneRecente, 2),
-      potentiel: arrondi(b.potentiel, 2),
-      ecart: arrondi(b.ecart, 2),
-      fiabilite: Math.round(fiabilite * 100),
-    };
+  // Niveau général : le barème (voir BAREME_GENERAL), plus les bonus.
+  const podiums = podiumsCompetitions_(depuis);
+  const niveaux = typeof niveauxClub_ === 'function' ? niveauxClub_() : {};
+  lignes.forEach(function (l) {
+    const a = archers[l.id];
+    const total = a.couronnesFleches;
+    const repartition = {};
+    Object.keys(a.repartition).forEach(function (k) {
+      repartition[k] = total ? (a.repartition[k] / total) * 100 : 0;
+    });
+    const g = scoreGeneral_({
+      moyenne: l.moyenne,
+      couronnes: total ? a.couronnesPts / total : null,
+      repartition: repartition,
+      // Taux de 10 sur les seules flèches détaillées (un score global n'en dit rien).
+      tauxDix: total ? (a.dixZones / total) * 100 : null,
+      meilleurPct: l.meilleurScore ? l.meilleurScore.pct : null,
+      meilleureVoleePct: l.meilleureVolee ? l.meilleureVolee.pct : null,
+      centrageMoyen: l.centrageMoyen,
+      meilleurCentrage: l.meilleurCentrage ? l.meilleurCentrage.cm : null,
+      perimetreMoyen: l.perimetreMoyen,
+      meilleurPerimetre: l.meilleurPerimetre ? l.meilleurPerimetre.cm : null,
+      regularite: l.regularite,
+      fleches: l.fleches,
+      parties: l.parties,
+      podiums: podiums[l.id],
+      niveaux: (niveaux[l.id] || []).length,
+    });
+    l.indice = g.total;
+    l.general = g;
   });
 
   return {
-    ok: true, archers: lignes, niveauGeneral: NIVEAU_GENERAL, depuis: depuis,
+    ok: true, archers: lignes, bareme: BAREME_GENERAL, depuis: depuis,
     pondere: !!exposant, exposant: exposant,
   };
 }

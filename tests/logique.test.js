@@ -156,6 +156,7 @@ verifie('partie saisie au clavier : aucune volée',
 vm.runInContext(`
   var lignesEcrites = [];
   readTable_ = function () { return []; };
+  headers_ = function () { return COL_SCORES; };
   appendObject_ = function (onglet, ligne) { lignesEcrites.push(ligne); return 2; };
   trouverAdherentParId_ = function (id) {
     return { 'ID': id, 'Prénom': 'Archer', 'Nom': id };
@@ -187,6 +188,9 @@ verifie('même séance pour tous',
   true);
 verifie('classement trié par score',
   competition.classement.map(function (c) { return c.score; }), [27, 25, 24]);
+verifie('les parties portent l’identifiant de la mini-compétition (podiums)',
+  vm.runInContext('lignesEcrites.every(function (l) { return l["Compétition"] && l["Compétition"] === lignesEcrites[0]["Compétition"]; })', ctx),
+  true);
 
 // --- Jetons de session et liens d'accès direct ---
 vm.runInContext(`
@@ -362,19 +366,22 @@ verifie('flèche jaune saisie à la main, avec son score', [aq('FLECHE-JAUNE').o
 verifie('une saisie manuelle n’est pas un passage tenté', aq('FLECHE-JAUNE').passages, 0);
 verifie('une saisie sans score ne compte pas pour les autres plumes', aq('PLUME-BLANCHE').obtenue, false);
 
-// --- Niveau général du classement ---
-const nv1 = ctx.niveauArcher_([{ date: '2026-11-01', moyenne: 9, fleches: 60 }], '2026-11-01');
-verifie('une partie : niveau = sa moyenne', Math.round(nv1.valeur * 100) / 100, 9);
-const nvRecent = ctx.niveauArcher_([
-  { date: '2026-11-01', moyenne: 9, fleches: 60 },
-  { date: '2026-08-03', moyenne: 7, fleches: 60 },
-], '2026-11-01');
-verifie('la partie récente pèse deux fois plus (90 jours)', Math.round(nvRecent.moyenneRecente * 100) / 100, 8.33);
-const regulier = ctx.niveauArcher_([8, 8, 8, 8].map(v => ({ date: '2026-11-01', moyenne: v, fleches: 30 })), '2026-11-01');
-const irregulier = ctx.niveauArcher_([6, 10, 6, 10].map(v => ({ date: '2026-11-01', moyenne: v, fleches: 30 })), '2026-11-01');
-verifie('régulier : pas de pénalité', Math.round(regulier.valeur * 100) / 100, 8);
-verifie('irrégulier à même moyenne : niveau plus bas', irregulier.valeur < regulier.valeur && irregulier.ecart === 2, true);
-verifie('fiabilité : toutes les flèches comptent', irregulier.flechesEffectives, 120);
+// --- Niveau général du classement : barème en points ---
+const zonesParfaites = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 30 };
+verifie('couronnes : tout en jaune = 200', ctx.pointsCouronnes_(zonesParfaites), 200);
+verifie('couronnes : manquées comptent en négatif', ctx.pointsCouronnes_({ 0: 10, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0 }), -200);
+const parfait = ctx.scoreGeneral_({ moyenne: 10, couronnes: 200, repartition: {}, tauxDix: 100, meilleurPct: 100,
+  meilleureVoleePct: 100, centrageMoyen: 0, meilleurCentrage: 0, perimetreMoyen: 5, meilleurPerimetre: 2,
+  regularite: 0, fleches: 5000, parties: 50 });
+verifie('archer parfait : 1000 points', parfait.total, 1000);
+const sansCible = ctx.scoreGeneral_({ moyenne: 10, couronnes: null, tauxDix: null, meilleurPct: 100, meilleureVoleePct: 100,
+  centrageMoyen: null, meilleurCentrage: null, perimetreMoyen: null, meilleurPerimetre: null, regularite: 0, fleches: 5000, parties: 50 });
+verifie('sans flèches pointées : pas pénalisé', sansCible.total, 1000);
+const avecBonus = ctx.scoreGeneral_({ moyenne: 8, couronnes: 120, repartition: {}, tauxDix: 20, meilleurPct: 90, meilleureVoleePct: 95,
+  centrageMoyen: null, meilleurCentrage: null, perimetreMoyen: null, meilleurPerimetre: null, regularite: 0.5,
+  fleches: 1000, parties: 20, podiums: { premier: 2, deuxieme: 1, troisieme: 0 }, niveaux: 3 });
+verifie('bonus : 2 victoires, une 2ᵉ place, 3 niveaux = 53 pts', avecBonus.total - avecBonus.base, 53);
+verifie('couronne d’un 8 : rouge, d’un M : manquée', [ctx.couronneDe_(8), ctx.couronneDe_(0)], ['rouge', 'manquee']);
 
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
 process.exit(ko ? 1 : 0);

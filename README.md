@@ -759,23 +759,37 @@ périmètre sont ramenés à 18 m. La force de la pondération se règle dans
 **Paramètres ▸ « Pondération du classement »** : 0 = aucune, 0,5 = conseillé, 1 = forte.
 Sans distance (parcours), une partie n'est pas pondérée.
 
-Le **niveau général** n'est plus une note sur 100 : c'est un score, **les points que
-l'archer marquerait sur 60 flèches à 18 m, blason de 40 cm** (600 au maximum ; en
-« points bruts », sans tenir compte de la distance). Il réunit tous ses résultats :
+Le **niveau général** est un **barème sur 1000 points** : chaque résultat rapporte des
+points sur une échelle fixe — on ne compare pas aux autres archers, et aucun résultat ne
+perd de valeur avec le temps.
 
-- **moyenne récente** (70 %) : chaque partie compte selon son nombre de flèches, et une
-  partie de 90 jours pèse moitié moins qu'une partie d'aujourd'hui ;
-- **3 meilleures parties** (30 %) : ce dont l'archer est capable ;
-- **régularité** : chaque point d'écart-type d'une partie à l'autre retire ¼ de point par
-  flèche ;
-- **fiabilité** : avec peu de flèches, le niveau est rapproché de la moyenne du club
-  (50 % de fiabilité à 90 flèches, 80 % vers 360) — une seule bonne partie ne fait pas un
-  champion.
+| Composante | Points | Échelle |
+| --- | --- | --- |
+| Moyenne par flèche | 300 | 30 pts par point de moyenne |
+| Couronnes | 200 | par % de flèches : jaune +2, rouge +1, bleu +0,4, noir 0, blanc −0,5, manquée −2 |
+| Taux de 10 | 50 | 1 pt par % de 10 |
+| Meilleur score | 100 | 1 pt par % du maximum |
+| Meilleure volée | 50 | ½ pt par % du maximum |
+| Centrage moyen | 60 | plein à 0 cm, rien à 10 cm |
+| Meilleur centrage | 20 | plein à 0 cm, rien à 4 cm |
+| Périmètre moyen | 60 | plein jusqu'à 8 cm, rien à 80 cm |
+| Meilleur périmètre | 20 | plein jusqu'à 4 cm, rien à 40 cm |
+| Régularité | 60 | plein si toutes les parties se valent, rien à ± 1,5 pt/flèche |
+| Flèches tirées | 60 | jusqu'à 5000 (échelle progressive) |
+| Parties | 20 | jusqu'à 50 |
 
-Toucher un archer montre le détail : moyenne récente, 3 meilleures, écart, fiabilité,
-puis « 8,27 /flèche × 60 = 496 pts ». Les réglages sont en tête de `Progression.gs`
-(`NIVEAU_GENERAL`). Centrage et périmètre restent des critères à part : ils sont déjà
-dans les points marqués.
+**Bonus**, sans limite de temps : mini-compétition gagnée **+15**, 2ᵉ **+8**, 3ᵉ **+4**
+(ex æquo : même place), chaque plume ou flèche de progression obtenue **+5**.
+
+Sans flèches pointées (centrage, périmètre) ni détail des flèches (couronnes, 10), le
+total est **ramené sur 1000** avec les résultats connus : l'archer n'est pas pénalisé.
+En classement pondéré, points et centimètres sont ramenés à la difficulté de référence.
+Toucher un archer montre ses points composante par composante, ses bonus et son total.
+Le barème est en tête de `Progression.gs` (`scoreGeneral_`, `BAREME_GENERAL`).
+
+Les parties d'une mini-compétition portent son identifiant (colonne `Compétition` de
+l'onglet Scores) ; les mini-compétitions plus anciennes sont relues dans l'onglet
+Compétitions.
 
 ### Rappels par email
 

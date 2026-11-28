@@ -259,6 +259,12 @@ function enregistrerScore_(ctx, data) {
     if (niveauCode && headers_(SHEETS.SCORES).indexOf('Niveau') === -1) creerOnglet_(SHEETS.SCORES, COL_SCORES);
     ligne['Niveau'] = niveauCode;
   }
+  // Mini-compétition : l'identifiant relie les parties d'une même séance
+  // (podiums du classement général).
+  if (d.competitionId) {
+    if (headers_(SHEETS.SCORES).indexOf('Compétition') === -1) creerOnglet_(SHEETS.SCORES, COL_SCORES);
+    ligne['Compétition'] = String(d.competitionId);
+  }
   const niveau = niveauCode ? niveauParCode_(niveauCode) : null;
   const encouragement = niveau && ligne['Contexte'] !== CONTEXTE_PASSAGE
     ? (scoreSuffisant_(niveau, score, nbFleches)
@@ -391,8 +397,10 @@ function enregistrerCompetition_(ctx, data) {
 
   const resultats = [];
   const echecs = [];
+  const competitionId = d.competitionId || uid_('CMP');
   participants.forEach(function (part) {
     const ligne = {
+      competitionId: competitionId,
       adherentId: part.adherentId,
       fleches: part.fleches,
       impacts: part.impacts,
@@ -837,7 +845,7 @@ function apiFermerCompetition(jeton, id, enregistrer) {
       return { ok: true, abandonnee: true, message: 'Mini-compétition abandonnée.' };
     }
 
-    const data = Object.assign({}, c.reglages, { date: c.reglages.date || c.date, seance: c.seance });
+    const data = Object.assign({}, c.reglages, { date: c.reglages.date || c.date, seance: c.seance, competitionId: c.id });
     data.archers = c.participants.map(function (p) {
       const carte = c.cartes[p.id] || {};
       const fleches = [];
