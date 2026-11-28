@@ -520,7 +520,7 @@ function competitionsDesScores_() {
       liste.forEach(function (e, i) {
         if (e.score !== precedent) { rang = i + 1; precedent = e.score; }
         out[e.scoreId] = {
-          id: cid, rang: rang, nb: liste.length, adherentId: e.adherentId, date: e.date,
+          id: cid, rang: rang, nb: liste.length, adherentId: e.adherentId, date: e.date, score: e.score,
           exAequo: liste.filter(function (x) { return x.score === e.score; }).length > 1,
         };
       });
@@ -541,6 +541,46 @@ function ajouterCompetitions_(parties) {
     s.nbCompetiteurs = c.nb;
   });
   return parties;
+}
+
+/**
+ * Bilan de mini-compétitions de chaque archer : participations, victoires
+ * (dont partagées), 2ᵉ et 3ᵉ places, face-à-face avec chaque adversaire, et la
+ * liste des mini-compétitions. { adherentId: { … } }
+ */
+function bilansCompetitions_(depuis) {
+  const m = competitionsDesScores_();
+  const parCompetition = {};
+  Object.keys(m).forEach(function (scoreId) {
+    const e = m[scoreId];
+    if (depuis && e.date < depuis) return;
+    (parCompetition[e.id] = parCompetition[e.id] || []).push(Object.assign({ scoreId: scoreId }, e));
+  });
+  const out = {};
+  Object.keys(parCompetition).forEach(function (cid) {
+    const membres = parCompetition[cid];
+    membres.forEach(function (e) {
+      const b = out[e.adherentId] = out[e.adherentId] || {
+        participations: 0, victoires: 0, partagees: 0, deuxiemes: 0, troisiemes: 0, adversaires: {}, liste: [],
+      };
+      b.participations++;
+      if (e.rang === 1) { b.victoires++; if (e.exAequo) b.partagees++; }
+      if (e.rang === 2) b.deuxiemes++;
+      if (e.rang === 3) b.troisiemes++;
+      membres.forEach(function (x) {
+        if (x.adherentId === e.adherentId) return;
+        const f = b.adversaires[x.adherentId] = b.adversaires[x.adherentId] || { gagnees: 0, nulles: 0, perdues: 0 };
+        if (e.score > x.score) f.gagnees++;
+        else if (e.score < x.score) f.perdues++;
+        else f.nulles++;
+      });
+      b.liste.push({ id: cid, scoreId: e.scoreId, date: e.date, rang: e.rang, nb: e.nb, score: e.score, exAequo: e.exAequo });
+    });
+  });
+  Object.keys(out).forEach(function (k) {
+    out[k].liste.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  });
+  return out;
 }
 
 /** Podiums de mini-compétition : { adherentId: { premier, deuxieme, troisieme } }. */
@@ -704,6 +744,7 @@ function calculerClassementClub_(filtres) {
 
   // Niveau général : le barème (voir BAREME_GENERAL), plus les bonus.
   const podiums = podiumsCompetitions_(depuis);
+  const bilans = bilansCompetitions_(depuis);
   const niveaux = typeof niveauxClub_ === 'function' ? niveauxClub_() : {};
   lignes.forEach(function (l) {
     const a = archers[l.id];
@@ -732,6 +773,7 @@ function calculerClassementClub_(filtres) {
     });
     l.indice = g.total;
     l.general = g;
+    l.competitions = bilans[l.id] || null;
   });
 
   return {

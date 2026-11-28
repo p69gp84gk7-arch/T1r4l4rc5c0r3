@@ -419,6 +419,10 @@ verifie('couronne d’un 8 : rouge, d’un M : manquée', [ctx.couronneDe_(8), c
   const pod = c2.podiumsCompetitions_('');
   verifie('28/11 : podiums — Vincent 1 victoire (nul) + 1 deuxième, Rémy 2 victoires',
     [pod['1'].premier, pod['1'].deuxieme, pod.R.premier], [1, 1, 2]);
+  const bil = c2.bilansCompetitions_('');
+  verifie('28/11 : bilan Vincent — 2 participations, 1 victoire partagée, 1 deuxième',
+    [bil['1'].participations, bil['1'].victoires, bil['1'].partagees, bil['1'].deuxiemes], [2, 1, 1, 1]);
+  verifie('28/11 : face-à-face Vincent contre Rémy — 0 V, 1 N, 1 D', bil['1'].adversaires.R, { gagnees: 0, nulles: 1, perdues: 1 });
 }
 
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
