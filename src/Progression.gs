@@ -287,6 +287,39 @@ function evolutionParDate_(scores) {
 /* Classement du club                                                   */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Coefficient de difficulté d'une partie. Ce qui compte pour l'archer, c'est
+ * la taille sous laquelle il voit la cible : diamètre du blason rapporté à la
+ * distance. Référence ×1 : blason de 40 cm à 18 m. Plus la cible paraît
+ * petite, plus le coefficient grandit. L'exposant (paramètre « Pondération du
+ * classement », 0,5 par défaut) adoucit l'écart : un 30 à 15 m compte 27,4,
+ * un 30 à 18 m compte 30. Sans distance (parcours), aucune pondération.
+ */
+const REFERENCE_DIFFICULTE = 18 / 40;
+
+function exposantPonderation_() {
+  const v = Number(String(param_('Pondération du classement', 0.5)).replace(',', '.'));
+  return isFinite(v) ? Math.max(0, Math.min(2, v)) : 0.5;
+}
+
+function coefDifficulte_(distance, blason, exposant) {
+  const e = exposant === undefined ? exposantPonderation_() : exposant;
+  const d = Number(distance);
+  const rayon = rayonBlason_(blason);
+  if (!e || !(d > 0) || !(rayon > 0)) return 1;
+  return Math.round(Math.pow((d / (2 * rayon)) / REFERENCE_DIFFICULTE, e) * 1000) / 1000;
+}
+
+/**
+ * Les groupements se mesurent en centimètres : à 30 m, un même geste disperse
+ * les flèches deux fois plus qu'à 15 m. Ramenés à 18 m, ils se comparent.
+ */
+function coefGroupement_(distance, exposant) {
+  const e = exposant === undefined ? exposantPonderation_() : exposant;
+  const d = Number(distance);
+  return e && d > 0 ? 18 / d : 1;
+}
+
 /** Poids des critères dans l'indice général (sur 100). */
 const POIDS_CLASSEMENT = {
   moyenne: 40, meilleurScore: 20, centrage: 15, perimetre: 10, fleches: 10, parties: 5,
@@ -305,7 +338,7 @@ function apiClassementClub(jeton, filtres) {
   const f = filtres || {};
   // Le classement parcourt toutes les parties de tous les archers : on le
   // garde tant que ni les scores ni la liste des inscrits n'ont bougé.
-  const r = memoCalcul_('classement|' + JSON.stringify(f), [SHEETS.SCORES, SHEETS.ADHERENTS], function () {
+  const r = memoCalcul_('classement|' + JSON.stringify(f), [SHEETS.SCORES, SHEETS.ADHERENTS, SHEETS.PARAMETRES], function () {
     return calculerClassementClub_(f);
   });
   // Le classement est le même pour tout le monde : seule la ligne « moi »
@@ -321,6 +354,8 @@ function calculerClassementClub_(filtres) {
   const depuis = Number(f.periode)
     ? isoDate_(new Date(now_().getTime() - Number(f.periode) * 86400000)) : '';
   const arrondi = function (v, n) { const p = Math.pow(10, n || 0); return Math.round(v * p) / p; };
+  // Classement pondéré par défaut ; « brut » compare les points tels quels.
+  const exposant = f.brut ? 0 : exposantPonderation_();
   const moyenneDe = function (t) { return t.reduce(function (x, y) { return x + y; }, 0) / t.length; };
 
   const archers = {};
@@ -331,7 +366,7 @@ function calculerClassementClub_(filtres) {
     archers[String(r['ID'])] = {
       id: String(r['ID']), nom: r['Prénom'] + ' ' + r['Nom'],
       categorie: String(r['Catégorie'] || ''), arme: String(r['Arme'] || ''),
-      fleches: 0, points: 0, dix: 0, moyennes: [], ecarts: [], perimetres: [], liste: [],
+      fleches: 0, points: 0, dix: 0, pointsBruts: 0, moyennes: [], ecarts: [], perimetres: [], liste: [],
       meilleurScore: null, meilleureVolee: null, meilleurCentrage: null, meilleurPerimetre: null,
     };
   });
@@ -343,29 +378,37 @@ function calculerClassementClub_(filtres) {
     if (f.distance && s.distance !== Number(f.distance)) return;
     if (depuis && s.date < depuis) return;
 
-    const partie = { id: s.id, date: s.date, seance: s.seance || s.discipline, blason: s.blason };
+    const k = coefDifficulte_(s.distance, s.blason, exposant);
+    const kg = coefGroupement_(s.distance, exposant);
+    const partie = {
+      id: s.id, date: s.date, seance: s.seance || s.discipline, blason: s.blason,
+      distance: s.distance, coef: k,
+    };
     a.fleches += s.nbFleches;
-    a.points += s.score;
-    a.dix += s.dix;
-    a.moyennes.push(s.moyenne);
-    if (!a.meilleurScore || s.pourcentage > a.meilleurScore.pct) {
-      a.meilleurScore = Object.assign({ score: s.score, max: s.max, pct: s.pourcentage }, partie);
+    a.points += s.score * k;
+    a.pointsBruts += s.score;
+    a.dix += s.dix * k;
+    a.moyennes.push(s.moyenne * k);
+    const pct = arrondi(s.pourcentage * k, 1);
+    if (!a.meilleurScore || pct > a.meilleurScore.pct) {
+      a.meilleurScore = Object.assign({ score: s.score, max: s.max, pct: pct, pctBrut: s.pourcentage }, partie);
     }
 
     const perimetresPartie = [];
     detailVolees_(s).forEach(function (v) {
       if (v.nbFleches) {
-        const pct = arrondi((v.total / v.max) * 100, 1);
+        const pct = arrondi((v.total / v.max) * 100 * k, 1);
         if (!a.meilleureVolee || pct > a.meilleureVolee.pct ||
             (pct === a.meilleureVolee.pct && v.total > a.meilleureVolee.total)) {
           a.meilleureVolee = Object.assign({ total: v.total, max: v.max, pct: pct, volee: v.numero }, partie);
         }
       }
       if (v.impacts.length >= 3 && v.perimetre) {
-        perimetresPartie.push(v.perimetre);
-        a.perimetres.push(v.perimetre);
-        if (!a.meilleurPerimetre || v.perimetre < a.meilleurPerimetre.cm) {
-          a.meilleurPerimetre = Object.assign({ cm: v.perimetre, volee: v.numero }, partie);
+        const cm = arrondi(v.perimetre * kg, 1);
+        perimetresPartie.push(cm);
+        a.perimetres.push(cm);
+        if (!a.meilleurPerimetre || cm < a.meilleurPerimetre.cm) {
+          a.meilleurPerimetre = Object.assign({ cm: cm, cmBrut: v.perimetre, volee: v.numero }, partie);
         }
       }
     });
@@ -374,16 +417,17 @@ function calculerClassementClub_(filtres) {
     if ((s.impacts || []).length) {
       const g = groupement_(s.impacts, s.blason);
       if (g) {
-        ecart = g.ecartCentre;
+        ecart = arrondi(g.ecartCentre * kg, 1);
         a.ecarts.push(ecart);
         if (!a.meilleurCentrage || ecart < a.meilleurCentrage.cm) {
-          a.meilleurCentrage = Object.assign({ cm: ecart }, partie);
+          a.meilleurCentrage = Object.assign({ cm: ecart, cmBrut: g.ecartCentre }, partie);
         }
       }
     }
 
     a.liste.push(Object.assign({
-      score: s.score, max: s.max, moyenne: s.moyenne, fleches: s.nbFleches, dix: s.dix,
+      score: s.score, max: s.max, moyenne: arrondi(s.moyenne * k, 2), moyenneBrute: s.moyenne,
+      fleches: s.nbFleches, dix: s.dix,
       ecart: ecart,
       perimetre: perimetresPartie.length ? arrondi(moyenneDe(perimetresPartie), 1) : null,
     }, partie));
@@ -401,8 +445,9 @@ function calculerClassementClub_(filtres) {
       a.liste.sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
       return {
         id: a.id, nom: a.nom, categorie: a.categorie, arme: a.arme,
-        parties: a.liste.length, fleches: a.fleches, points: a.points,
+        parties: a.liste.length, fleches: a.fleches, points: a.pointsBruts,
         moyenne: arrondi(a.points / a.fleches, 2),
+        moyenneBrute: arrondi(a.pointsBruts / a.fleches, 2),
         tauxDix: arrondi((a.dix / a.fleches) * 100, 1),
         meilleurScore: a.meilleurScore,
         meilleureVolee: a.meilleureVolee,
@@ -450,5 +495,8 @@ function calculerClassementClub_(filtres) {
     l.indice = poids ? arrondi((somme / poids) * 100, 1) : 0;
   });
 
-  return { ok: true, archers: lignes, poids: POIDS_CLASSEMENT, depuis: depuis };
+  return {
+    ok: true, archers: lignes, poids: POIDS_CLASSEMENT, depuis: depuis,
+    pondere: !!exposant, exposant: exposant,
+  };
 }

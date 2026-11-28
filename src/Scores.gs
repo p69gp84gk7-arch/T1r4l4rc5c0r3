@@ -92,6 +92,7 @@ function serialiserScore_(r) {
     contexte: String(r['Contexte'] || ''),
     lieu: String(r['Lieu'] || ''),
     notes: String(r['Notes'] || ''),
+    niveau: String(r['Niveau'] || ''),
   };
 }
 
@@ -251,6 +252,22 @@ function enregistrerScore_(ctx, data) {
   };
   ZONES.forEach(function (v) { ligne[colonneZone_(v)] = zones[v] || 0; });
 
+  // Niveau visé (plume ou flèche de progression). Une modification qui ne
+  // le précise pas garde celui de la partie.
+  const niveauCode = d.niveau === undefined || d.niveau === null ? null : String(d.niveau).toUpperCase();
+  if (niveauCode !== null) {
+    if (niveauCode && headers_(SHEETS.SCORES).indexOf('Niveau') === -1) creerOnglet_(SHEETS.SCORES, COL_SCORES);
+    ligne['Niveau'] = niveauCode;
+  }
+  const niveau = niveauCode ? niveauParCode_(niveauCode) : null;
+  const encouragement = niveau && ligne['Contexte'] !== CONTEXTE_PASSAGE
+    ? (scoreSuffisant_(niveau, score, nbFleches)
+      ? ' ' + score + ' points : le score de la ' + niveau.libelle.toLowerCase() +
+        ' est atteint ! Demandez un passage à un encadrant.'
+      : ' Objectif ' + niveau.libelle.toLowerCase() + ' : ' + niveau.seuil + ' points' +
+        (nbFleches < niveau.requis ? ' en ' + niveau.requis + ' flèches' : '') + '.')
+    : '';
+
   if (d.id) {
     const existant = trouverScoreParId_(d.id);
     if (!existant) return { ok: false, message: 'Score introuvable.' };
@@ -259,7 +276,7 @@ function enregistrerScore_(ctx, data) {
     }
     updateObject_(SHEETS.SCORES, existant._row, ligne);
     log_('score_modifie', { id: d.id }, ctx.id);
-    return { ok: true, id: String(d.id), message: 'Score mis à jour (' + score + '/' + max + ').' };
+    return { ok: true, id: String(d.id), message: 'Score mis à jour (' + score + '/' + max + ').' + encouragement };
   }
 
   ligne['ID'] = uid_('SCO');
@@ -275,7 +292,8 @@ function enregistrerScore_(ctx, data) {
     score: score,
     max: max,
     moyenne: ligne['Moyenne par flèche'],
-    message: 'Score enregistré : ' + score + '/' + max + '.',
+    objectifAtteint: !!(niveau && scoreSuffisant_(niveau, score, nbFleches)),
+    message: 'Score enregistré : ' + score + '/' + max + '.' + encouragement,
   };
 }
 
@@ -478,11 +496,18 @@ function apiOuvrirCompetition(jeton, data) {
   if (!competitionsPresentes_()) return ongletCompetitionsAbsent_();
 
   const d = data || {};
+  const passage = !!(d.reglages && d.reglages.passage);
+  if (passage && !ctx.estEncadrant) {
+    return { ok: false, message: 'Le passage de flèche est réservé aux dirigeants.' };
+  }
   const participants = (d.archers || []).map(function (a) {
-    return { id: String(a.id), nom: String(a.nom || '') };
-  });
-  if (participants.length < 2) {
-    return { ok: false, message: 'Choisissez au moins deux archers.' };
+    const p = { id: String(a.id), nom: String(a.nom || '').trim() };
+    // Débutant sans compte : seul son nom compte, son identifiant reste local.
+    if (passage && a.libre) { p.libre = true; p.id = 'LIBRE-' + String(a.id).replace(/^LIBRE-/, ''); }
+    return p;
+  }).filter(function (p) { return p.nom; });
+  if (participants.length < (passage ? 1 : 2)) {
+    return { ok: false, message: passage ? 'Ajoutez au moins un archer.' : 'Choisissez au moins deux archers.' };
   }
 
   // Maintenant que chacun peut passer en direct, deux archers risquaient
@@ -498,6 +523,8 @@ function apiOuvrirCompetition(jeton, data) {
     const ids = participants.map(function (p) { return p.id; });
     const existantes = readTable_(SHEETS.COMPETITIONS).filter(function (r) {
       if (String(r['Statut']) !== 'En cours') return false;
+      // Un passage de flèche ne se mélange jamais à une mini-compétition.
+      if (!!analyserJson_(r['Réglages'], {}).passage !== passage) return false;
       return analyserJson_(r['Participants'], []).some(function (p) {
         return ids.indexOf(String(p.id)) !== -1;
       });
@@ -808,7 +835,7 @@ function apiFermerCompetition(jeton, id, enregistrer) {
 
     // Statut posé avant l'écriture des scores : un second appel s'arrête net.
     marque('Enregistrée');
-    const resultat = enregistrerCompetition_(ctx, data);
+    const resultat = c.reglages.passage ? enregistrerPassage_(ctx, c) : enregistrerCompetition_(ctx, data);
     if (!resultat.ok) {
       updateObject_(SHEETS.COMPETITIONS, r._row, { 'Statut': 'En cours', 'Modifié le': now_() });
     }

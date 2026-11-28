@@ -13,6 +13,8 @@ const SHEETS = {
   MESSAGES: 'Messages',
   PARAMETRES: 'Paramètres',
   COMPETITIONS: 'Compétitions',
+  BAREME: 'Barème flèches',
+  PASSAGES: 'Passages de flèches',
   JOURNAL: 'Journal',
 };
 
@@ -100,7 +102,23 @@ const COL_SCORES = [
   'Moyenne par flèche', 'Détail des flèches', 'Impacts (cm)',
   'Zone M', 'Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5',
   'Zone 6', 'Zone 7', 'Zone 8', 'Zone 9', 'Zone 10',
-  'Contexte', 'Lieu', 'Notes', 'Saisi par', 'Créé le',
+  'Contexte', 'Lieu', 'Notes', 'Saisi par', 'Créé le', 'Niveau',
+];
+
+/**
+ * Onglet Barème flèches : plumes et flèches de progression du club. Absent ou
+ * vide, c'est le barème FFTA (BAREME_FLECHES_DEFAUT) qui s'applique.
+ */
+const COL_BAREME = [
+  'Code', 'Type', 'Niveau', 'Arme', 'Distance', 'Blason', 'Nb volées',
+  'Flèches par volée', 'Score à réaliser', 'Nombre de fois', 'Actif',
+];
+
+/** Onglet Passages de flèches : un passage noté par un dirigeant, par archer. */
+const COL_PASSAGES = [
+  'ID', 'Date', 'Code', 'Niveau', 'AdhérentID', 'Archer', 'Distance', 'Blason',
+  'Nb flèches', 'Score', 'Score à réaliser', 'Réussi', 'Score ID', 'Séance',
+  'Validé par', 'Créé le',
 ];
 
 /**
@@ -168,7 +186,13 @@ const BLASON_RAYONS = (function () {
 })();
 
 /** Blason utilisé par défaut à chaque distance. */
-const BLASON_PAR_DISTANCE = { 10: '80 cm', 15: '80 cm', 18: '40 cm', 30: '80 cm', 50: '80 cm' };
+const BLASON_PAR_DISTANCE = {
+  10: '80 cm', 15: '80 cm', 18: '40 cm', 20: '80 cm', 25: '80 cm', 30: '80 cm',
+  40: '80 cm', 50: '80 cm', 60: '122 cm', 70: '122 cm',
+};
+
+/** Distances des plumes et flèches de progression (proposées pour cette discipline). */
+const DISTANCES_FLECHES = [10, 15, 20, 25, 30, 40, 50, 60, 70];
 
 /** Nombre de volées d'une partie. */
 const VOLEES = [6, 10];
@@ -224,10 +248,11 @@ const DISCIPLINES = [
   { code: 'CAMPAGNE', label: 'Parcours campagne', distances: [], blasons: ['40 cm', '80 cm'], voleesDefaut: 6, flechesVoleeDefaut: 3 },
   { code: 'NATURE', label: 'Parcours nature', distances: [], blasons: ['40 cm', '80 cm'], voleesDefaut: 6, flechesVoleeDefaut: 3 },
   { code: '3D', label: 'Parcours 3D', distances: [], blasons: ['40 cm', '80 cm'], voleesDefaut: 6, flechesVoleeDefaut: 3 },
+  { code: 'FLECHE', label: 'Entraînement flèche', distances: DISTANCES_FLECHES, distanceDefaut: 10, blasons: ['80 cm', '122 cm'], voleesDefaut: 6, flechesVoleeDefaut: 6, niveaux: true },
   { code: 'ENTRAINEMENT', label: 'Entraînement libre', distances: [10, 15, 18, 30, 50], distanceDefaut: 18, blasons: ['40 cm', '60 cm', '80 cm', '120 cm'], voleesDefaut: 6, flechesVoleeDefaut: 6 },
 ];
 
-const CONTEXTES = ['Entraînement', 'Concours club', 'Concours officiel', 'Championnat'];
+const CONTEXTES = ['Entraînement', 'Passage de flèche', 'Concours club', 'Concours officiel', 'Championnat'];
 
 /** Valeur maximale d'une flèche (blason FFTA : le 10 au centre). */
 const POINTS_MAX_FLECHE = 10;
@@ -249,6 +274,7 @@ const PARAMETRES_DEFAUT = [
   ['Scores visibles par tous', 'OUI', 'OUI : chaque membre consulte les scores, statistiques et comparatifs de tous les archers. NON : les siens seulement'],
   ['Diamètre de flèche (mm)', '5.5', 'Règle du cordon : une flèche qui touche le trait compte la zone supérieure'],
   ['Notifications messages', 'TOUS', 'NON, ENCADREMENT ou TOUS : qui reçoit un email à chaque message'],
+  ['Pondération du classement', 0.5, 'Bonus de difficulté selon la distance et la taille du blason (référence : 40 cm à 18 m). 0 = aucune pondération, 0.5 = conseillé, 1 = forte'],
   ['Semaines au calendrier', 8, 'Nombre de semaines affichées à l’avance'],
   ['Dossier des licences', '', 'Rempli automatiquement : identifiant du dossier Drive'],
 ];

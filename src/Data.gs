@@ -38,7 +38,8 @@ const CACHE_TAILLE_MAX = 700000;    // au-delà, on ne met pas en cache
 function ongletCachable_(name) {
   return name === SHEETS.ADHERENTS || name === SHEETS.UTILISATEURS ||
     name === SHEETS.PARAMETRES || name === SHEETS.SCORES ||
-    name === SHEETS.DISPONIBILITES || name === SHEETS.MESSAGES;
+    name === SHEETS.DISPONIBILITES || name === SHEETS.MESSAGES ||
+    name === SHEETS.BAREME || name === SHEETS.PASSAGES;
 }
 
 function cache_() {

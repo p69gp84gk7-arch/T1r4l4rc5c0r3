@@ -879,4 +879,45 @@
   .recap-reglages .lignes strong { color: var(--encre); font-weight: 650; }
   .recap-reglages button { padding: 5px 11px; font-size: 12.5px; width: auto; }
   .recap-reglages .boutons-recap { display: flex; gap: 6px; flex: 0 0 auto; }
+  /* ---------- Plumes et flèches de progression ---------- */
+  .pastille-niveau {
+    display: inline-block; width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto;
+    border: 2px solid var(--c); background: transparent; vertical-align: middle;
+    box-shadow: inset 0 0 0 2px var(--carte); opacity: .45;
+  }
+  .pastille-niveau.obtenue { background: var(--c); opacity: 1; box-shadow: 0 0 0 1px var(--trait); }
+  .pastille-niveau.plume { border-radius: 50% 50% 50% 4px; }
+  .pastille-niveau.blanche { border-color: #9aa0a6; }
+  .pastille-niveau.blanche.obtenue { background: #fff; box-shadow: 0 0 0 1px #9aa0a6; }
+  .carte-fleches .titre-carte, .ligne-bareme .titre-carte {
+    display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 8px;
+  }
+  .carte-fleches .titre-carte button { width: auto; padding: 5px 11px; font-size: 12.5px; }
+  .rang-niveaux { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 4px 0; }
+  .rang-niveaux > .muet { min-width: 54px; font-size: 12.5px; }
+  .valeur-classement .pastille-niveau { width: 16px; height: 16px; margin-left: 3px; }
+  .ligne > .pastille-niveau { margin-right: 10px; }
+  .ligne .valeur-classement button { width: auto; padding: 4px 9px; font-size: 12px; margin-top: 4px; }
+  .ligne .valeur-classement .vv-fermer { padding: 2px 7px; margin: 0 0 0 4px; }
+  #indiceNiveau .pastille-niveau { width: 14px; height: 14px; margin-right: 3px; }
+  .ajout-libre { display: flex; gap: 8px; margin-top: 10px; }
+  .ajout-libre input { flex: 1; min-width: 0; }
+  .ajout-libre button { width: auto; flex: 0 0 auto; }
+  .participants label.libre { border-style: dashed; }
+  .outils-passage { margin-top: 8px; }
+  .outils-passage button { font-size: 13px; }
+  .ligne-bareme.inactive { opacity: .55; }
+  .ligne-bareme .titre-carte strong { flex: 1; }
+  .ligne-bareme .actif-bareme { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12.5px; font-weight: 600; }
+  .ligne-bareme .actif-bareme input { width: auto; margin: 0; }
+  .grille-bareme { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .grille-bareme label { font-size: 11.5px; margin-bottom: 3px; }
+  .grille-bareme input, .grille-bareme select { padding: 7px 8px; font-size: 14px; }
+  .mode-classement { margin-bottom: 10px; }
+  .exemples-coef { display: flex; flex-wrap: wrap; gap: 6px; }
+  .exemples-coef span {
+    font-size: 12px; padding: 4px 8px; border-radius: 999px; background: var(--fond);
+    border: 1px solid var(--trait); color: var(--encre-doux);
+  }
+  .exemples-coef strong { color: var(--encre); }
 </style>

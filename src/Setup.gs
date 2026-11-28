@@ -31,6 +31,7 @@ function installer() {
   creerOnglet_(SHEETS.DISPONIBILITES, COL_DISPONIBILITES);
   creerOnglet_(SHEETS.MESSAGES, COL_MESSAGES);
   creerOnglet_(SHEETS.COMPETITIONS, COL_COMPETITIONS);
+  creerOnglet_(SHEETS.PASSAGES, COL_PASSAGES);
   creerOnglet_(SHEETS.PARAMETRES, ['Paramètre', 'Valeur', 'Description']);
   creerOnglet_(SHEETS.JOURNAL, ['Horodatage', 'Acteur', 'Action', 'Détails']);
 
@@ -134,8 +135,10 @@ function appliquerValidations_() {
   listeScore('Discipline', DISCIPLINES.map(function (d) { return d.label; }));
   listeScore('Contexte', CONTEXTES);
   listeScore('Blason', BLASONS);
-  listeScore('Distance', DISTANCES.map(String));
-  listeScore('Nb volées', VOLEES.map(String));
+  const distances = DISTANCES.concat(DISTANCES_FLECHES).filter(function (d, i, t) { return t.indexOf(d) === i; })
+    .sort(function (a, b) { return a - b; });
+  listeScore('Distance', distances.map(String));
+  listeScore('Nb volées', [3].concat(VOLEES).map(String));
   listeScore('Flèches par volée', FLECHES_PAR_VOLEE.map(String));
 }
 
@@ -167,7 +170,7 @@ function appliquerMiseEnForme_() {
     Math.max(shS.getMaxRows() - 1, 1), 1).setNumberFormat('dd/MM/yyyy');
 
   [SHEETS.ADHERENTS, SHEETS.SCORES, SHEETS.UTILISATEURS, SHEETS.DISPONIBILITES,
-   SHEETS.MESSAGES, SHEETS.PARAMETRES, SHEETS.COMPETITIONS].forEach(function (nom) {
+   SHEETS.MESSAGES, SHEETS.PARAMETRES, SHEETS.COMPETITIONS, SHEETS.PASSAGES].forEach(function (nom) {
     const s = sheet_(nom);
     s.autoResizeColumns(1, s.getLastColumn());
   });
@@ -365,6 +368,7 @@ function menuVerifier() {
                   'apiSauverBrouillon', 'apiOuvrirCompetition', 'apiMajCarteCompetition'],
     'Statistiques.gs': ['apiStatistiques', 'apiStatistiquesPartie', 'statistiquesArcher_'],
     'Progression.gs': ['calculerProgression_', 'apiProgressionClub', 'apiClassementClub'],
+    'Fleches.gs': ['bareme_', 'apiMesFleches', 'apiHistoriquePassages', 'enregistrerPassage_'],
     'Calendrier.gs': ['apiCalendrier', 'apiRepondreCalendrier', 'joursSeance_'],
     'Messagerie.gs': ['apiMessages', 'apiEnvoyerMessage', 'apiMessagesNonLus'],
     'Fichiers.gs': ['apiEnregistrerPhoto', 'apiDeposerLicence', 'dossierLicences_'],
@@ -399,6 +403,7 @@ function menuVerifier() {
   onglets[SHEETS.DISPONIBILITES] = COL_DISPONIBILITES;
   onglets[SHEETS.MESSAGES] = COL_MESSAGES;
   onglets[SHEETS.COMPETITIONS] = COL_COMPETITIONS;
+  onglets[SHEETS.PASSAGES] = COL_PASSAGES;
   Object.keys(onglets).forEach(function (nom) {
     if (!findSheet_(nom)) {
       manques.push('• Onglet « ' + nom + ' » absent — lancez « Installer / réparer »');

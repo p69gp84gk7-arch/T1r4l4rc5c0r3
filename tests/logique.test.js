@@ -7,7 +7,8 @@ const vm = require('vm');
 const dir = process.argv[2];
 const ctx = { console };
 vm.createContext(ctx);
-['Config.gs', 'Data.gs', 'Auth.gs', 'Cible.gs', 'Scores.gs', 'Statistiques.gs', 'Calendrier.gs'].forEach(function (f) {
+['Config.gs', 'Data.gs', 'Auth.gs', 'Cible.gs', 'Scores.gs', 'Statistiques.gs', 'Calendrier.gs',
+  'Progression.gs', 'Fleches.gs'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(dir + '/' + f, 'utf8'), ctx, { filename: f });
 });
 // Stubs minimaux des services Apps Script utilisés par les fonctions testées.
@@ -298,6 +299,51 @@ ctxCache.readTable_('Compétitions');
 vm.runInContext('_tables = {};', ctxCache);
 ctxCache.readTable_('Compétitions');
 verifie('le direct lit toujours le classeur', vm.runInContext('_ouvertures', ctxCache), 2);
+
+// --- Pondération du classement par la difficulté ---
+verifie('référence 40 cm à 18 m : ×1', ctx.coefDifficulte_(18, '40 cm', 0.5), 1);
+verifie('30 pts à 15 m comptent moins qu’à 18 m', Math.round(30 * ctx.coefDifficulte_(15, '40 cm', 0.5) * 10) / 10, 27.4);
+verifie('80 cm à 18 m plus facile que 40 cm', ctx.coefDifficulte_(18, '80 cm', 0.5), 0.707);
+verifie('122 cm à 70 m plus difficile', ctx.coefDifficulte_(70, '122 cm', 0.5) > 1, true);
+verifie('trispot 40 cm comme un 40 cm', ctx.coefDifficulte_(18, 'Trispot 40 cm vertical', 0.5), 1);
+verifie('pondération désactivée', ctx.coefDifficulte_(10, '80 cm', 0), 1);
+verifie('parcours sans distance : pas de pondération', ctx.coefDifficulte_(0, '80 cm', 0.5), 1);
+verifie('groupement ramené à 18 m (36 m ▸ ÷2)', ctx.coefGroupement_(36, 0.5), 0.5);
+
+// --- Plumes et flèches de progression ---
+const bareme = vm.runInContext('BAREME_FLECHES_DEFAUT.map(niveauDepuisLigne_)', ctx);
+const fl = c => bareme.find(n => n.code === c);
+verifie('flèche bleue FFTA : 20 m, 80 cm, 36 flèches, 280 pts',
+  [fl('FLECHE-BLEUE').distance, fl('FLECHE-BLEUE').blason, fl('FLECHE-BLEUE').requis, fl('FLECHE-BLEUE').seuil],
+  [20, '80 cm', 36, 280]);
+verifie('libellé', fl('FLECHE-OR-POULIES').libelle, 'Flèche or (arc à poulies)');
+verifie('plume noire : 110 pts deux fois', [fl('PLUME-NOIRE').requis, fl('PLUME-NOIRE').seuil, fl('PLUME-NOIRE').fois], [18, 110, 2]);
+verifie('280 en 36 flèches suffit', ctx.scoreSuffisant_(fl('FLECHE-BLANCHE'), 280, 36), true);
+verifie('280 en 30 flèches ne suffit pas', ctx.scoreSuffisant_(fl('FLECHE-BLANCHE'), 280, 30), false);
+verifie('279 ne suffit pas', ctx.scoreSuffisant_(fl('FLECHE-BLANCHE'), 279, 36), false);
+
+const pass = (code, score, nb, reussi, date) => ({ code, score, nbFleches: nb, reussi, date });
+const niv = ctx.niveauxPersonne_(bareme, [
+  pass('FLECHE-BLANCHE', 300, 36, true, '2026-10-01'),
+  pass('FLECHE-NOIRE', 250, 36, false, '2026-10-08'),
+  pass('PLUME-BLANCHE', 127, 18, true, '2026-09-01'),
+  pass('PLUME-NOIRE', 112, 18, true, '2026-09-08'),
+], [{ niveau: 'FLECHE-NOIRE', score: 270, date: '2026-10-05', nbFleches: 36 }]);
+const nv = c => niv.find(n => n.code === c);
+verifie('flèche blanche obtenue au passage réussi', [nv('FLECHE-BLANCHE').obtenue, nv('FLECHE-BLANCHE').le], [true, '2026-10-01']);
+verifie('flèche noire : passage manqué, pas obtenue', nv('FLECHE-NOIRE').obtenue, false);
+verifie('meilleur entraînement noire', nv('FLECHE-NOIRE').meilleurEntrainement.score, 270);
+verifie('plume blanche : 100 une fois', nv('PLUME-BLANCHE').obtenue, true);
+verifie('plume noire : 110 deux fois (127 et 112)', [nv('PLUME-NOIRE').obtenue, nv('PLUME-NOIRE').le], [true, '2026-09-08']);
+verifie('plume bleue : 120 une seule fois sur trois', [nv('PLUME-BLEUE').obtenue, nv('PLUME-BLEUE').reussites], [false, 1]);
+const proch = ctx.prochainsNiveaux_(niv, 'Arc classique');
+verifie('prochaine flèche : la noire', proch['Flèche'], 'FLECHE-NOIRE');
+verifie('prochaine plume : la bleue', proch['Plume'], 'PLUME-BLEUE');
+const tout = bareme.map(n => Object.assign({}, n, { obtenue: /BLANCHE|NOIRE|BLEUE|ROUGE|JAUNE/.test(n.code) }));
+verifie('après la jaune, arc classique : bronze', ctx.prochainsNiveaux_(tout, 'Arc classique')['Flèche'], 'FLECHE-BRONZE');
+verifie('après la jaune, arc à poulies : bronze poulies', ctx.prochainsNiveaux_(tout, 'Arc à poulies')['Flèche'], 'FLECHE-BRONZE-POULIES');
+verifie('débutant sans compte reconnu par son nom', ctx.memePersonne_({ adherentId: '', archer: 'Léa Martin' }, '', ' léa martin '), true);
+verifie('inscrit reconnu par son identifiant', ctx.memePersonne_({ adherentId: 'ADH-1', archer: 'X' }, 'ADH-1'), true);
 
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
 process.exit(ko ? 1 : 0);

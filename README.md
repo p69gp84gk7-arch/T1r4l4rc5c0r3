@@ -333,6 +333,41 @@ L'état vit dans l'onglet **Compétitions** du classeur (une ligne par séance p
 avec les cartes et un numéro de version). Une seule mini-compétition en direct à la fois
 par encadrant.
 
+### Plumes et flèches de progression
+
+Le barème par défaut est celui des **Règlements généraux FFTA** (édition février 2023) :
+
+| Niveau | Distance | Blason | Flèches | Score à réaliser |
+| --- | --- | --- | --- | --- |
+| Plumes blanche, noire, bleue, rouge, jaune (U11, U13, débutants) | 10 m | 80 cm | 3 × 6 | 100, 110, 120, 130, 140 pts — réalisés 1, 2, 3, 4, 5 fois |
+| Flèches blanche, noire, bleue, rouge, jaune | 10, 15, 20, 25, 30 m | 80 cm | 6 × 6 | 280 pts |
+| Flèches bronze, argent, or (arc classique) | 40, 60, 70 m | 80, 122, 122 cm | 6 × 6 | 280 pts |
+| Flèches bronze, argent, or (arc à poulies) | 40, 50, 50 m | 80 cm | 6 × 6 | 310, 310, 330 pts |
+
+Pour une plume, un même score compte pour toutes les plumes qu'il dépasse (127 points
+valent pour la blanche, la noire et la bleue).
+
+- **Entraînement flèche** (tous les archers) : discipline de l'onglet *Score*. Le choix
+  du **niveau visé** règle tout seul la distance, le blason et le nombre de flèches, et
+  le carton affiche l'objectif (« encore 64 pts »). C'est une partie comme une autre ;
+  si le score est atteint, l'app félicite l'archer et l'invite à demander un passage.
+  **Elle ne valide rien.**
+- **Passage de flèche** (dirigeants et admin) : *Score ▸ 🏹 Passage de flèche*. On coche
+  les inscrits, on peut **ajouter un débutant sans compte** par son nom, on choisit le
+  niveau. Le passage part **en direct** comme une mini-compétition : les inscrits peuvent
+  noter leurs flèches sur leur téléphone. À la fin, chacun voit *Réussi* ou ce qu'il lui
+  manque ; la partie d'un inscrit rejoint ses scores (moment « Passage de flèche »).
+- **Accueil ▸ Mes plumes et flèches** : pastilles pleines pour les niveaux obtenus, le
+  prochain à viser, son meilleur entraînement, et un bouton *M'entraîner*. Les plumes ne
+  s'affichent qu'aux U11/U13 ou à qui en a déjà passé.
+- **Passages notés** (dirigeants) : par personne, inscrite ou non, les niveaux obtenus ;
+  la liste des passages, avec suppression d'un passage noté par erreur.
+- **Barème des flèches** (dirigeants) : chaque ligne se modifie (distance, blason, volées,
+  flèches, score, nombre de fois), se masque ou se supprime ; on peut ajouter un niveau ou
+  **rétablir le barème FFTA**. Une ligne « Arc à poulies » remplace la ligne générale pour
+  ces archers. Le barème du club vit dans l'onglet `Barème flèches`, créé au premier
+  enregistrement.
+
 ### Calendrier
 
 Onglet **Calendrier** : les séances du club — **lundi et samedi** par défaut,
@@ -662,6 +697,21 @@ la partie qui porte le record (meilleur score, volée, centrage, périmètre), o
 liste des parties prises en compte pour les moyennes — chacune s'ouvre à son tour,
 avec un bouton *Statistiques*.
 
+**Pondéré par la difficulté** (par défaut) ou **Points bruts** : le bouton en haut du
+classement bascule de l'un à l'autre. Pondéré, chaque score est multiplié par un
+coefficient qui dépend de la taille sous laquelle l'archer voit la cible — diamètre du
+blason rapporté à la distance. Référence ×1 : blason de 40 cm à 18 m.
+
+| Blason et distance | 80 cm à 10 m | 40 cm à 15 m | 40 cm à 18 m | 80 cm à 18 m | 80 cm à 30 m | 122 cm à 70 m |
+| --- | --- | --- | --- | --- | --- | --- |
+| Coefficient | ×0,53 | ×0,91 | ×1 | ×0,71 | ×0,91 | ×1,13 |
+
+Un 30 à 15 m compte donc 27,4 et un 30 à 18 m compte 30. Le vrai score reste affiché ;
+le pourcentage et la moyenne utilisés pour classer sont pondérés, et centrage et
+périmètre sont ramenés à 18 m. La force de la pondération se règle dans
+**Paramètres ▸ « Pondération du classement »** : 0 = aucune, 0,5 = conseillé, 1 = forte.
+Sans distance (parcours), une partie n'est pas pondérée.
+
 L’**indice général** (sur 100) rapporte chaque archer au meilleur du club : moyenne
 40 %, meilleur score 20 %, centrage moyen 15 %, périmètre moyen 10 %, flèches 10 %,
 parties 5 %. Sans flèches pointées sur la cible, centrage et périmètre sont retirés
@@ -685,8 +735,10 @@ et l’email de contact du club reçoit le récapitulatif.
 | `Utilisateurs` | Comptes d’accès : identifiant `NOMPrénom`, mot de passe, statut, dernière connexion, dernière lecture des messages, séance en cours (*Brouillon*), thème |
 | `Disponibilités` | Une réponse par archer et par séance : date, réponse, commentaire |
 | `Messages` | Fil du club : auteur, portée (club ou privé), destinataire, texte |
-| `Scores` | Une ligne par partie : format (volées × flèches), score, moyenne, détail des flèches, **position des impacts en cm** et **colonnes `Zone M` à `Zone 10`** |
-| `Compétitions` | Mini-compétitions suivies en direct : réglages, participants, cartes en cours, version, statut |
+| `Scores` | Une ligne par partie : format (volées × flèches), score, moyenne, détail des flèches, niveau visé (plume ou flèche), **position des impacts en cm** et **colonnes `Zone M` à `Zone 10`** |
+| `Compétitions` | Mini-compétitions et passages de flèche suivis en direct : réglages, participants, cartes en cours, version, statut |
+| `Passages de flèches` | Un passage par archer : niveau, score, score à réaliser, réussi, inscrit ou nom d'un débutant sans compte, qui l'a noté |
+| `Barème flèches` | Barème propre au club (créé au premier enregistrement depuis l'app). Absent ou vide : barème FFTA |
 | `Paramètres` | Nom du club, saison, email de contact, seuils d’alerte, montants, diamètre de flèche, partage des scores |
 | `Journal` | Historique des actions (connexions, créations, suppressions) |
 
@@ -716,7 +768,8 @@ fichier à jour en début de saison.
 | `Membres.gs` | Fiches des inscrits, alertes, statistiques du club |
 | `Scores.gs` | Saisie des parties, volées, zones de touche |
 | `Statistiques.gs` | Répartition par zone et par couronne, évolution, partie par partie |
-| `Progression.gs` | Records, tendances, cartons, classement |
+| `Progression.gs` | Records, tendances, cartons, classement pondéré par la difficulté |
+| `Fleches.gs` | Plumes et flèches de progression : barème, passages, niveaux obtenus |
 | `Calendrier.gs` | Séances lundi/samedi et disponibilités |
 | `Messagerie.gs` | Fil du club, messages privés, compteur de non-lus |
 | `Fichiers.gs` | Photo de profil (classeur) et licence PDF (Drive) |
