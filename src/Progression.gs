@@ -321,6 +321,33 @@ function coefGroupement_(distance, exposant) {
 }
 
 /**
+ * Repères personnels de chaque archer, pour colorer ses parties : vert quand
+ * une partie est meilleure que d'habitude, jaune dans la moyenne, rouge en
+ * dessous. Chaque partie est ramenée à la difficulté de référence (distance et
+ * blason) : un 9 de moyenne à 10 m n'est pas un 9 à 18 m.
+ * { adherentId: { m: moyenne, s: écart-type, n: parties } }
+ */
+function referencesArchers_() {
+  return memoCalcul_('referencesArchers', [SHEETS.SCORES, SHEETS.PARAMETRES], function () {
+    const exposant = exposantPonderation_();
+    const parArcher = {};
+    readTable_(SHEETS.SCORES).map(serialiserScore_).forEach(function (s) {
+      if (!s.adherentId || !s.nbFleches) return;
+      (parArcher[s.adherentId] = parArcher[s.adherentId] || [])
+        .push(s.moyenne * coefDifficulte_(s.distance, s.blason, exposant));
+    });
+    const out = {};
+    Object.keys(parArcher).forEach(function (id) {
+      const v = parArcher[id];
+      const m = v.reduce(function (t, x) { return t + x; }, 0) / v.length;
+      const e = Math.sqrt(v.reduce(function (t, x) { return t + (x - m) * (x - m); }, 0) / v.length);
+      out[id] = { m: Math.round(m * 1000) / 1000, s: Math.round(e * 1000) / 1000, n: v.length };
+    });
+    return out;
+  });
+}
+
+/**
  * Niveau général : un score, pas une note. On l'exprime comme un vrai résultat
  * de tir — les points qu'obtiendrait l'archer sur 60 flèches à 18 m, blason de
  * 40 cm (la référence ×1 de la pondération), soit 600 au maximum. Il réunit :

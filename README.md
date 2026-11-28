@@ -395,12 +395,21 @@ sont lissées (sans jamais dépasser les vraies valeurs) et remplies d'un dégra
 ### Couleurs des scores
 
 Chaque partie, dans toutes les listes (dernières parties, parties du club, mes parties,
-derniers scores de l'accueil, classement), prend **la couleur de sa moyenne par flèche** :
-celle de la zone du blason visée — or 9-10, rouge 7-8, bleu 5-6, noir 3-4, blanc 1-2 —
-avec un fondu d'une zone à l'autre (8,5 est entre le rouge et l'or). Un liseré à gauche,
-un dégradé et la pastille « pts/fl. » portent cette couleur ; le détail d'une partie
-s'ouvre sur un en-tête de la même teinte. Les encadrements de l'application prennent la
-couleur de **la moyenne de l'archer connecté**.
+derniers scores de l'accueil), est colorée **par rapport aux habitudes de son archer** :
+**vert** quand elle est meilleure que d'habitude, **jaune** dans sa moyenne, **rouge** en
+dessous, avec un fondu entre les trois. Le repère de chaque archer est la moyenne et
+l'écart habituel de toutes ses parties, ramenées à la même difficulté (distance et
+blason, comme le classement pondéré) : un 9 à 10 m ne vaut pas un 9 à 18 m. Il faut au
+moins 3 parties pour avoir un repère ; avant, la partie garde la couleur du thème.
+
+- Liseré à gauche, dégradé et pastille « pts/fl. » portent cette couleur ; le détail
+  d'une partie s'ouvre sur un en-tête de la même teinte.
+- Une séance à plusieurs prend la forme moyenne de ses archers ce jour-là.
+- Dans le classement, chaque archer a la couleur de sa **forme du moment** (moyenne
+  récente comparée à sa moyenne).
+- Les encadrements de l'application prennent la couleur de la forme de l'archer
+  connecté sur ses **3 dernières parties**.
+- Un archer qui ne voit pas les scores des autres ne reçoit que ses propres repères.
 
 Les archers d'**une même séance** (même jour, même nom de séance : mini-compétition,
 passage, séance du club) sont réunis dans **un seul encadrement**, classés, avec le

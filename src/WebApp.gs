@@ -123,6 +123,7 @@ function apiDemarrage(jeton) {
       pointsMaxFleche: POINTS_MAX_FLECHE,
       contextes: CONTEXTES,
       bareme: bareme_(),
+      exposantPonderation: exposantPonderation_(),
       disciplineFleche: DISCIPLINE_FLECHE,
       contextePassage: CONTEXTE_PASSAGE,
       reponses: REPONSES,
@@ -132,6 +133,7 @@ function apiDemarrage(jeton) {
     progression: calculerProgression_(ctx.id),
     theme: lireTheme_(ctx.compte),
     niveauxClub: niveauxClub_(),
+    referencesArchers: referencesVisibles_(ctx),
   };
 
   if (ctx.estEncadrant) donnees.stats = calculerStatsClub_();
@@ -271,4 +273,17 @@ function apiEnregistrerParametres(jeton, valeurs) {
       ? modifies.length + ' paramètre' + (modifies.length > 1 ? 's enregistrés.' : ' enregistré.')
       : 'Aucune modification.',
   };
+}
+
+/** Repères personnels : ceux de tout le club si les scores sont partagés, sinon les siens. */
+function referencesVisibles_(ctx) {
+  const toutes = referencesArchers_();
+  if (ctx.voitScores) return toutes;
+  const out = {};
+  if (toutes[ctx.id]) out[ctx.id] = toutes[ctx.id];
+  return out;
+}
+
+function apiReferencesArchers(jeton) {
+  return { ok: true, references: referencesVisibles_(contexte_(jeton)) };
 }

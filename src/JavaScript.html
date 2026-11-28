@@ -341,7 +341,8 @@ function appliquerDemarrage(d, depuisCache) {
     etat.saisitPourAutres = d.saisitPourAutres === undefined ? d.estEncadrant : d.saisitPourAutres;
     if (d.theme) { etat.theme = d.theme; appliquerTheme(d.theme); }
     etat.progression = d.progression;
-    appliquerTeintePerso(d.progression && d.progression.moyenneFleche);
+    etat.refsArchers = d.referencesArchers || {};
+    appliquerTeintePerso(d.progression);
     etat.saison = d.saison;
     etat.identifiant = d.identifiant;
     etat.motDePasseParDefaut = d.motDePasseParDefaut;
@@ -4747,33 +4748,49 @@ function afficherScores(r, club) {
 /* ---------- Couleurs des scores et listes de parties ---------- */
 
 /**
- * Couleur d'une moyenne par flèche : celle de la zone du blason visée en
- * moyenne (blanc 1-2, noir 3-4, bleu 5-6, rouge 7-8, or 9-10), avec un fondu
- * d'une zone à l'autre — 8,5 de moyenne est entre le rouge et l'or.
+ * Couleur de forme : vert quand c'est mieux que d'habitude, jaune dans la
+ * moyenne, rouge en dessous. `z` : écart à la moyenne personnelle, compté en
+ * écarts-types (−1 rouge franc, 0 jaune, +1 vert franc), avec un fondu entre.
  */
-const ZONES_TEINTE = [
-  [1.5, 'var(--z-blanc)'], [3.5, 'var(--z-noir)'], [5.5, 'var(--z-bleu)'],
-  [7.5, 'var(--z-rouge)'], [9.5, 'var(--z-or)'],
-];
-function teinteMoyenne(m) {
-  const v = Number(m);
-  if (!isFinite(v) || v <= 0) return 'var(--accent)';
-  if (v <= ZONES_TEINTE[0][0]) return ZONES_TEINTE[0][1];
-  for (let i = 1; i < ZONES_TEINTE.length; i++) {
-    if (v <= ZONES_TEINTE[i][0]) {
-      const a = ZONES_TEINTE[i - 1];
-      const b = ZONES_TEINTE[i];
-      const part = Math.round(((v - a[0]) / (b[0] - a[0])) * 100);
-      return 'color-mix(in srgb, ' + b[1] + ' ' + part + '%, ' + a[1] + ')';
-    }
-  }
-  return ZONES_TEINTE[ZONES_TEINTE.length - 1][1];
+function teinteForme(z) {
+  if (z === null || z === undefined || !isFinite(z)) return 'var(--accent)';
+  const v = Math.max(-1, Math.min(1, z));
+  return v < 0
+    ? 'color-mix(in srgb, var(--forme-moyen) ' + Math.round((1 + v) * 100) + '%, var(--forme-faible))'
+    : 'color-mix(in srgb, var(--forme-bon) ' + Math.round(v * 100) + '%, var(--forme-moyen))';
 }
 
-/** Les encadrements prennent la couleur de la moyenne de l'archer connecté. */
-function appliquerTeintePerso(moyenne) {
-  if (!moyenne) return;
-  document.documentElement.style.setProperty('--perso', teinteMoyenne(moyenne));
+/**
+ * Écart d'une partie aux habitudes de son archer. La partie est ramenée à la
+ * difficulté de référence, comme les repères calculés par le serveur. Moins
+ * de trois parties : pas de repère, pas de couleur de forme.
+ */
+function ecartPerso(s, archerId) {
+  const ref = (etat.refsArchers || {})[archerId || s.adherentId];
+  if (!ref || ref.n < 3 || !s || !s.moyenne) return null;
+  const valeur = Number(s.moyenne) * coefDifficulte(Number(s.distance), s.blason, etat.ref.exposantPonderation || 0);
+  // Plancher d'un quart de point : un archer très régulier n'est pas rouge pour 0,1.
+  return (valeur - ref.m) / Math.max(0.25, ref.s);
+}
+
+function teintePartie(s, archerId) {
+  return teinteForme(ecartPerso(s, archerId));
+}
+
+/** Les encadrements prennent la couleur de la forme du moment : les 3 dernières parties. */
+function appliquerTeintePerso(progression) {
+  const moi = etat.moi && etat.moi.id;
+  const dernieres = ((progression && progression.seances) || []).slice(0, 3)
+    .map(function (s) { return ecartPerso(s, moi); })
+    .filter(function (z) { return z !== null; });
+  if (!dernieres.length) return;
+  const z = dernieres.reduce(function (t, x) { return t + x; }, 0) / dernieres.length;
+  document.documentElement.style.setProperty('--perso', teinteForme(z));
+}
+
+/** Repères relus après un enregistrement : la nouvelle partie compte aussitôt. */
+function rafraichirReferences() {
+  api('apiReferencesArchers').then(function (r) { if (r && r.ok) etat.refsArchers = r.references; });
 }
 
 /**
@@ -4791,7 +4808,7 @@ function listeParties(scores, o) {
       '<span class="moy">' + s.moyenne + ' pts/fl.</span></div>';
   };
   const ligne = function (s) {
-    return '<div class="ligne partie" style="--t:' + teinteMoyenne(s.moyenne) + '"' + clic(s) + '>' +
+    return '<div class="ligne partie" style="--t:' + teintePartie(s, s.adherentId || o.archerId) + '"' + clic(s) + '>' +
       '<div class="infos"><div class="nom">' +
       (s.meilleure ? '<svg class="etoile" viewBox="0 0 24 24"><use href="#ico-etoile"/></svg>' : '') +
       // Club : l'archer en titre, la séance dessous ; seul : la séance en titre.
@@ -4818,15 +4835,17 @@ function listeParties(scores, o) {
     const archers = b.map(function (s) { return s.archer; }).filter(function (x, i, t) { return t.indexOf(x) === i; });
     if (b.length < 2 || archers.length < 2) return b.map(ligne).join('');
     const tries = b.slice().sort(function (x, y) { return (y.moyenne - x.moyenne) || (y.score - x.score); });
-    const moyenne = b.reduce(function (t, s) { return t + Number(s.moyenne || 0); }, 0) / b.length;
+    // Le cadre de la séance : la forme moyenne de ses archers ce jour-là.
+    const ecarts = b.map(function (s) { return ecartPerso(s, s.adherentId); }).filter(function (z) { return z !== null; });
+    const forme = ecarts.length ? ecarts.reduce(function (t, z) { return t + z; }, 0) / ecarts.length : null;
     const s0 = b[0];
-    return '<div class="groupe-seance" style="--t:' + teinteMoyenne(moyenne) + '">' +
+    return '<div class="groupe-seance" style="--t:' + teinteForme(forme) + '">' +
       '<div class="groupe-entete"><div class="infos"><div class="nom">' + esc(s0.seance) + '</div>' +
       '<div class="detail">' + dateFr(s0.date) + (s0.contexte ? ' · ' + esc(s0.contexte) : '') +
       ' · ' + archers.length + ' archers</div></div>' +
       '<span class="puce">🏆 ' + esc(tries[0].archer) + '</span></div>' +
       tries.map(function (s, i) {
-        return '<div class="ligne partie compacte" style="--t:' + teinteMoyenne(s.moyenne) + '"' + clic(s) + '>' +
+        return '<div class="ligne partie compacte" style="--t:' + teintePartie(s, s.adherentId) + '"' + clic(s) + '>' +
           '<span class="rang' + (i < 3 ? ' r' + (i + 1) : '') + '">' + (i + 1) + '</span>' +
           '<div class="infos"><div class="nom">' + esc(s.archer) + badgesNiveaux(s.adherentId) + '</div>' +
           '<div class="detail">' + (s.distance ? s.distance + ' m' : esc(s.discipline || '')) +
@@ -4865,7 +4884,7 @@ function detailSeance(r, contexte) {
   etat.seanceDetail = r;
   etat.seanceContexte = contexte || 'inline';
 
-  let html = '<div class="entete-partie" style="--t:' + teinteMoyenne(p.moyenne) + '">' +
+  let html = '<div class="entete-partie" style="--t:' + teintePartie(p, p.adherentId) + '">' +
     '<h2>' + esc(p.seance || p.discipline) + '</h2>' +
     '<p class="muet">' + (p.archer ? esc(p.archer) + ' · ' : '') + dateFr(p.date) + ' · ' + esc(p.contexte) +
     (p.distance ? ' · ' + p.distance + ' m' : '') +
@@ -5236,6 +5255,7 @@ document.getElementById('sousOnglets').addEventListener('click', function (e) {
 
 function rafraichirProgression() {
   setTimeout(majDebordSousOnglets, 0);
+  rafraichirReferences();
   chargerProgression(etat.progressionArcher || etat.moi.id);
 }
 
@@ -5254,7 +5274,7 @@ function chargerProgression(cible) {
     etat.progressionArcher = choix;
     etat.progressionNom = r.archer;
     etat.progression = r.progression;
-    if (choix === etat.moi.id) appliquerTeintePerso(r.progression && r.progression.moyenneFleche);
+    if (choix === etat.moi.id) appliquerTeintePerso(r.progression);
     rendreProgression(r.progression);
   });
 }
@@ -5343,7 +5363,7 @@ function rendreVueEnsemble(p) {
     html += '<div class="titre-section"><h2>' + (club ? 'Parties du club' : 'Mes parties') + '</h2>' +
       '<span class="muet">' + p.seances.length + ' enregistrée(s)</span></div><div class="carte liste-parties">' +
       listeParties(p.seances, {
-        club: club, grouper: club, lieu: true,
+        club: club, grouper: club, lieu: true, archerId: club ? null : (etat.progressionArcher || etat.moi.id),
         clic: function (s) {
           return 'voirStatsPartie(\'' + s.id + '\'' + (s.adherentId ? ', \'' + s.adherentId + '\'' : '') + ')';
         },
@@ -8302,7 +8322,9 @@ function afficherClassement() {
     if (v !== precedent) { rang = i + 1; precedent = v; }       // ex æquo : même rang
     const ouvert = c.ouvert === l.id;
     return '<div class="ligne partie' + (l.moi ? ' moi' : '') + (ouvert ? ' deplie' : '') +
-      '" style="--t:' + teinteMoyenne(l.moyenneBrute || l.moyenne) + '" onclick="deplierArcherClassement(\'' + l.id + '\')">' +
+      '" style="--t:' + teinteForme(l.niveau && l.niveau.ecart
+        ? (l.niveau.moyenneRecente - l.moyenne) / Math.max(0.25, l.niveau.ecart) : null) +
+      '" onclick="deplierArcherClassement(\'' + l.id + '\')">' +
       '<span class="rang' + (rang <= 3 ? ' r' + rang : '') + '">' + rang + '</span>' +
       '<div class="infos"><div class="nom">' + esc(l.nom) + badgesNiveaux(l.id) +
       (l.moi ? ' <span class="puce">vous</span>' : '') + '</div>' +

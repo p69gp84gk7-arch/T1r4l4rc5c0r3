@@ -20,6 +20,10 @@
     /* Teinte personnelle : couleur de la moyenne de l'archer connecté
        (posée par l'application), l'accent du thème en attendant. */
     --perso: var(--accent);
+    /* Forme : partie meilleure que d'habitude, dans la moyenne, en dessous. */
+    --forme-bon: #2f9e5e;
+    --forme-moyen: #e2b227;
+    --forme-faible: #d04a3c;
     --ombre: 0 1px 2px rgba(16, 32, 27, .05), 0 10px 28px rgba(16, 32, 27, .06);
     /* Marges d'écran du téléphone. Dans le cadre, env() vaut toujours zéro :
        la page d'accueil mesure les vraies valeurs et les transmet ici. */
@@ -47,6 +51,7 @@
       --rouge: #e88178; --rouge-fond: #2c1b18; --orange: #d3a05a; --orange-fond: #2a2217;
       --vert: #7fc79c; --vert-fond: #16281e;
       --ombre: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.3);
+      --forme-bon: #4cc283; --forme-moyen: #f0c44a; --forme-faible: #ec6b5c;
     }
   }
   :root[data-theme="dark"] {
@@ -56,6 +61,7 @@
       --rouge: #e88178; --rouge-fond: #2c1b18; --orange: #d3a05a; --orange-fond: #2a2217;
       --vert: #7fc79c; --vert-fond: #16281e;
       --ombre: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.3);
+      --forme-bon: #4cc283; --forme-moyen: #f0c44a; --forme-faible: #ec6b5c;
   }
 
   /* Couleurs de thème (data-couleur) : seul l'accent change. */
