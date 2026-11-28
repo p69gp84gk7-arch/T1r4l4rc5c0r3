@@ -320,10 +320,62 @@ function coefGroupement_(distance, exposant) {
   return e && d > 0 ? 18 / d : 1;
 }
 
-/** Poids des critères dans l'indice général (sur 100). */
-const POIDS_CLASSEMENT = {
-  moyenne: 40, meilleurScore: 20, centrage: 15, perimetre: 10, fleches: 10, parties: 5,
+/**
+ * Niveau général : un score, pas une note. On l'exprime comme un vrai résultat
+ * de tir — les points qu'obtiendrait l'archer sur 60 flèches à 18 m, blason de
+ * 40 cm (la référence ×1 de la pondération), soit 600 au maximum. Il réunit :
+ *  - la moyenne par flèche des parties, chacune pesée par son nombre de flèches
+ *    et par sa fraîcheur (une partie de trois mois compte moitié moins) : 70 % ;
+ *  - la moyenne des trois meilleures parties, ce dont l'archer est capable : 30 % ;
+ *  - la régularité : chaque point d'écart-type d'une partie à l'autre retire
+ *    un quart de point par flèche ;
+ *  - la fiabilité : avec peu de flèches, le niveau est rapproché de celui du
+ *    club (une seule bonne partie ne fait pas un champion) ; au-delà de
+ *    quelques parties, ce rapprochement devient négligeable.
+ */
+const NIVEAU_GENERAL = {
+  flechesReference: 60,     // résultat exprimé sur 60 flèches
+  demiVieJours: 90,         // une partie de 90 jours pèse moitié moins
+  partMoyenne: 0.7,
+  partMeilleures: 0.3,
+  nbMeilleures: 3,
+  penaliteEcart: 0.25,      // points par flèche retirés par point d'écart-type
+  flechesFiabilite: 90,     // à 90 flèches, fiabilité de 50 %
 };
+
+/** Niveau d'un archer avant le rapprochement vers le club. `parties` : { date, moyenne, fleches }. */
+function niveauArcher_(parties, aujourdhui) {
+  const N = NIVEAU_GENERAL;
+  const ref = aujourdhui || isoDate_(now_());
+  const jours = function (iso) {
+    return Math.max(0, (new Date(ref + 'T12:00:00') - new Date(String(iso) + 'T12:00:00')) / 86400000);
+  };
+  let somme = 0, poidsTotal = 0, flechesEffectives = 0;
+  parties.forEach(function (p) {
+    const fraicheur = Math.pow(0.5, jours(p.date) / N.demiVieJours);
+    const poids = p.fleches * fraicheur;
+    somme += p.moyenne * poids;
+    poidsTotal += poids;
+    // La fiabilité compte toutes les flèches tirées : une partie ancienne
+    // reste une preuve de niveau, c'est seulement son poids qui baisse.
+    flechesEffectives += p.fleches;
+  });
+  if (!poidsTotal) return null;
+  const moyenneRecente = somme / poidsTotal;
+  const meilleures = parties.map(function (p) { return p.moyenne; }).sort(function (a, b) { return b - a; })
+    .slice(0, N.nbMeilleures);
+  const potentiel = meilleures.reduce(function (t, v) { return t + v; }, 0) / meilleures.length;
+  let ecart = 0;
+  if (parties.length >= 3) {
+    const m = parties.reduce(function (t, p) { return t + p.moyenne; }, 0) / parties.length;
+    ecart = Math.sqrt(parties.reduce(function (t, p) { return t + (p.moyenne - m) * (p.moyenne - m); }, 0) / parties.length);
+  }
+  const valeur = Math.max(0, N.partMoyenne * moyenneRecente + N.partMeilleures * potentiel - N.penaliteEcart * ecart);
+  return {
+    valeur: valeur, moyenneRecente: moyenneRecente, potentiel: potentiel, ecart: ecart,
+    flechesEffectives: flechesEffectives,
+  };
+}
 
 /**
  * Tous les indicateurs de chaque archer actif, sur les parties retenues par
@@ -460,43 +512,34 @@ function calculerClassementClub_(filtres) {
       };
     });
 
-  // Indice général : chaque critère est rapporté au meilleur du club, puis
-  // pondéré. Pour le centrage et le périmètre, le plus petit écart gagne.
-  // Un archer qui ne pointe pas ses flèches n'est pas pénalisé : ces deux
-  // critères sont alors retirés de son calcul.
-  const criteres = [
-    { poids: POIDS_CLASSEMENT.moyenne, lire: function (l) { return l.moyenne; } },
-    { poids: POIDS_CLASSEMENT.meilleurScore, lire: function (l) { return l.meilleurScore && l.meilleurScore.pct; } },
-    { poids: POIDS_CLASSEMENT.centrage, lire: function (l) { return l.centrageMoyen; }, petitMieux: true, facultatif: true },
-    { poids: POIDS_CLASSEMENT.perimetre, lire: function (l) { return l.perimetreMoyen; }, petitMieux: true, facultatif: true },
-    { poids: POIDS_CLASSEMENT.fleches, lire: function (l) { return l.fleches; } },
-    { poids: POIDS_CLASSEMENT.parties, lire: function (l) { return l.parties; } },
-  ];
-  criteres.forEach(function (c) {
-    const v = lignes.map(c.lire).filter(function (x) { return x !== null && x !== undefined; });
-    if (!v.length) { c.reference = null; return; }
-    // Un écart de 0 cm donnerait une division par zéro : plancher à 0,5 cm.
-    c.reference = c.petitMieux ? Math.max(0.5, Math.min.apply(null, v)) : Math.max.apply(null, v);
+  // Niveau général (voir NIVEAU_GENERAL) : chaque archer, puis le
+  // rapprochement vers la moyenne du club selon le nombre de flèches.
+  const N = NIVEAU_GENERAL;
+  const aujourdhui = isoDate_(now_());
+  const bruts = lignes.map(function (l) {
+    return niveauArcher_(l.liste.map(function (p) {
+      return { date: p.date, moyenne: p.moyenne, fleches: p.fleches };
+    }), aujourdhui);
   });
-  lignes.forEach(function (l) {
-    let somme = 0;
-    let poids = 0;
-    criteres.forEach(function (c) {
-      const v = c.lire(l);
-      if (v === null || v === undefined) {
-        if (c.facultatif) return;
-        poids += c.poids;
-        return;
-      }
-      if (!c.reference) { poids += c.poids; return; }
-      somme += c.poids * (c.petitMieux ? c.reference / Math.max(0.5, v) : v / c.reference);
-      poids += c.poids;
-    });
-    l.indice = poids ? arrondi((somme / poids) * 100, 1) : 0;
+  const valeurs = bruts.filter(Boolean).map(function (b) { return b.valeur; });
+  const club = valeurs.length ? valeurs.reduce(function (t, v) { return t + v; }, 0) / valeurs.length : 0;
+  lignes.forEach(function (l, k) {
+    const b = bruts[k];
+    if (!b) { l.indice = null; return; }
+    const fiabilite = b.flechesEffectives / (b.flechesEffectives + N.flechesFiabilite);
+    const niveau = fiabilite * b.valeur + (1 - fiabilite) * club;
+    l.indice = Math.round(niveau * N.flechesReference);
+    l.niveau = {
+      parFleche: arrondi(niveau, 2),
+      moyenneRecente: arrondi(b.moyenneRecente, 2),
+      potentiel: arrondi(b.potentiel, 2),
+      ecart: arrondi(b.ecart, 2),
+      fiabilite: Math.round(fiabilite * 100),
+    };
   });
 
   return {
-    ok: true, archers: lignes, poids: POIDS_CLASSEMENT, depuis: depuis,
+    ok: true, archers: lignes, niveauGeneral: NIVEAU_GENERAL, depuis: depuis,
     pondere: !!exposant, exposant: exposant,
   };
 }

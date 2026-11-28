@@ -362,5 +362,19 @@ verifie('flèche jaune saisie à la main, avec son score', [aq('FLECHE-JAUNE').o
 verifie('une saisie manuelle n’est pas un passage tenté', aq('FLECHE-JAUNE').passages, 0);
 verifie('une saisie sans score ne compte pas pour les autres plumes', aq('PLUME-BLANCHE').obtenue, false);
 
+// --- Niveau général du classement ---
+const nv1 = ctx.niveauArcher_([{ date: '2026-11-01', moyenne: 9, fleches: 60 }], '2026-11-01');
+verifie('une partie : niveau = sa moyenne', Math.round(nv1.valeur * 100) / 100, 9);
+const nvRecent = ctx.niveauArcher_([
+  { date: '2026-11-01', moyenne: 9, fleches: 60 },
+  { date: '2026-08-03', moyenne: 7, fleches: 60 },
+], '2026-11-01');
+verifie('la partie récente pèse deux fois plus (90 jours)', Math.round(nvRecent.moyenneRecente * 100) / 100, 8.33);
+const regulier = ctx.niveauArcher_([8, 8, 8, 8].map(v => ({ date: '2026-11-01', moyenne: v, fleches: 30 })), '2026-11-01');
+const irregulier = ctx.niveauArcher_([6, 10, 6, 10].map(v => ({ date: '2026-11-01', moyenne: v, fleches: 30 })), '2026-11-01');
+verifie('régulier : pas de pénalité', Math.round(regulier.valeur * 100) / 100, 8);
+verifie('irrégulier à même moyenne : niveau plus bas', irregulier.valeur < regulier.valeur && irregulier.ecart === 2, true);
+verifie('fiabilité : toutes les flèches comptent', irregulier.flechesEffectives, 120);
+
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
 process.exit(ko ? 1 : 0);

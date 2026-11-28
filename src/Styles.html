@@ -1202,4 +1202,17 @@
   .titre-section h2 { font-size: 17.5px; }
   @media (max-width: 899px) { .modale .contenu { border-radius: 26px 26px 0 0; } }
   .stat { box-shadow: 0 8px 20px -16px rgba(0, 0, 0, .35); }
+  /* Niveau général : explication et détail. */
+  .liste-explication { margin: 0; padding-left: 18px; font-size: 13px; color: var(--encre-doux); }
+  .liste-explication li { margin: 3px 0; }
+  .liste-explication strong { color: var(--encre); }
+  .detail-niveau {
+    margin: 6px 0 10px; padding: 10px 12px; border-radius: 14px; font-size: 13px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--t, var(--accent)) 14%, var(--carte)), var(--carte));
+    border: 1px solid color-mix(in srgb, var(--t, var(--accent)) 25%, var(--trait));
+  }
+  .detail-niveau > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+  .detail-niveau span { color: var(--encre-doux); }
+  .detail-niveau .total { border-top: 1px solid var(--trait); margin-top: 4px; padding-top: 7px; }
+  .detail-niveau .total span { color: var(--encre); font-weight: 650; }
 </style>

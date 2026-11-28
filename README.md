@@ -750,10 +750,23 @@ périmètre sont ramenés à 18 m. La force de la pondération se règle dans
 **Paramètres ▸ « Pondération du classement »** : 0 = aucune, 0,5 = conseillé, 1 = forte.
 Sans distance (parcours), une partie n'est pas pondérée.
 
-L’**indice général** (sur 100) rapporte chaque archer au meilleur du club : moyenne
-40 %, meilleur score 20 %, centrage moyen 15 %, périmètre moyen 10 %, flèches 10 %,
-parties 5 %. Sans flèches pointées sur la cible, centrage et périmètre sont retirés
-du calcul plutôt que comptés à zéro.
+Le **niveau général** n'est plus une note sur 100 : c'est un score, **les points que
+l'archer marquerait sur 60 flèches à 18 m, blason de 40 cm** (600 au maximum ; en
+« points bruts », sans tenir compte de la distance). Il réunit tous ses résultats :
+
+- **moyenne récente** (70 %) : chaque partie compte selon son nombre de flèches, et une
+  partie de 90 jours pèse moitié moins qu'une partie d'aujourd'hui ;
+- **3 meilleures parties** (30 %) : ce dont l'archer est capable ;
+- **régularité** : chaque point d'écart-type d'une partie à l'autre retire ¼ de point par
+  flèche ;
+- **fiabilité** : avec peu de flèches, le niveau est rapproché de la moyenne du club
+  (50 % de fiabilité à 90 flèches, 80 % vers 360) — une seule bonne partie ne fait pas un
+  champion.
+
+Toucher un archer montre le détail : moyenne récente, 3 meilleures, écart, fiabilité,
+puis « 8,27 /flèche × 60 = 496 pts ». Les réglages sont en tête de `Progression.gs`
+(`NIVEAU_GENERAL`). Centrage et périmètre restent des critères à part : ils sont déjà
+dans les points marqués.
 
 ### Rappels par email
 

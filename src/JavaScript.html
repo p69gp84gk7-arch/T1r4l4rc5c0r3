@@ -8071,8 +8071,11 @@ function partagerTexte(id, titre) {
  * s'ouvre directement) ; sans elle, on déplie la liste des parties de l'archer.
  */
 const CRITERES_CLASSEMENT = [
-  { code: 'general', label: 'Général', lire: function (l) { return l.indice; },
-    afficher: function (l) { return l.indice + '<span class="muet"> /100</span>'; } },
+  { code: 'general', label: 'Niveau général', lire: function (l) { return l.indice; },
+    afficher: function (l) {
+      return l.indice + '<span class="muet"> pts</span><br><span class="muet">' +
+        (l.niveau ? l.niveau.parFleche + ' /fl.' + (l.niveau.fiabilite < 60 ? ' · peu de flèches' : '') : '') + '</span>';
+    } },
   { code: 'moyenne', label: 'Moyenne', lire: function (l) { return l.moyenne; },
     afficher: function (l) { return l.moyenne + '<span class="muet"> pts/fl.</span>'; },
     colonne: function (p) { return p.moyenne + ' pts/fl.'; } },
@@ -8311,20 +8314,13 @@ function afficherClassement() {
       (ouvert ? '<div class="detail-classement" id="detailClassement"></div>' : '');
   }).join('');
 
-  const p = c.donnees.poids || {};
   zone.innerHTML = '<div class="titre-section"><h2>' + esc(critere.label) + '</h2>' +
     '<span class="muet">' + classes.length + ' archer' + (classes.length > 1 ? 's' : '') + ' classé' +
     (classes.length > 1 ? 's' : '') + '</span></div>' +
     '<div class="carte">' + lignes + '</div>' +
     (nonClasses ? '<p class="muet">' + nonClasses + ' archer' + (nonClasses > 1 ? 's' : '') +
       ' sans donnée pour ce critère.</p>' : '') +
-    (critere.code === 'general'
-      ? '<div class="carte compacte"><p class="muet" style="margin:0">L’indice général compare chaque ' +
-        'archer au meilleur du club : moyenne par flèche (' + p.moyenne + ' %), meilleur score (' +
-        p.meilleurScore + ' %), centrage moyen (' + p.centrage + ' %), périmètre moyen (' + p.perimetre +
-        ' %), flèches tirées (' + p.fleches + ' %) et nombre de parties (' + p.parties + ' %). Sans flèches ' +
-        'pointées sur la cible, centrage et périmètre ne comptent pas : l’archer n’est pas pénalisé.</p></div>'
-      : '') + explicationPonderation(c.donnees) +
+    (critere.code === 'general' ? explicationNiveau(c.donnees)       : '') + explicationPonderation(c.donnees) +
     (/centrage/.test(critere.code)
       ? '<p class="muet">Centrage : distance entre le centre du groupe de flèches et le centre de ' +
         'la cible. Plus elle est courte, mieux c’est.</p>' : '') +
@@ -8334,6 +8330,23 @@ function afficherClassement() {
         'un groupe à 18 m et à 50 m ne se comparent pas.</p>' : '');
 
   if (c.ouvert) remplirDetailClassement();
+}
+
+/** Le niveau général en clair : ce qu'il mesure, et comment il se calcule. */
+function explicationNiveau(d) {
+  const N = d.niveauGeneral || {};
+  return '<div class="carte compacte"><p style="margin:0 0 6px"><strong>Niveau général</strong> : les points ' +
+    'que l’archer marquerait sur ' + (N.flechesReference || 60) + ' flèches à 18 m, blason de 40 cm' +
+    (d.pondere ? '' : ' (points bruts, sans tenir compte de la distance)') + '. Il réunit tous ses résultats :</p>' +
+    '<ul class="liste-explication">' +
+    '<li><strong>Moyenne récente</strong> (' + Math.round((N.partMoyenne || 0.7) * 100) + ' %) : chaque partie compte ' +
+    'selon son nombre de flèches, et une partie de ' + (N.demiVieJours || 90) + ' jours compte moitié moins qu’une partie d’aujourd’hui.</li>' +
+    '<li><strong>Meilleures parties</strong> (' + Math.round((N.partMeilleures || 0.3) * 100) + ' %) : la moyenne de ses ' +
+    (N.nbMeilleures || 3) + ' meilleures, ce dont il est capable.</li>' +
+    '<li><strong>Régularité</strong> : plus ses parties varient, plus le niveau baisse.</li>' +
+    '<li><strong>Fiabilité</strong> : avec peu de flèches, le niveau est rapproché de celui du club ; il est fiable ' +
+    'à 50 % à ' + (N.flechesFiabilite || 90) + ' flèches, à 80 % vers ' + ((N.flechesFiabilite || 90) * 4) + '.</li></ul>' +
+    '<p class="muet" style="margin:6px 0 0">Touchez un archer pour voir le détail de son niveau.</p></div>';
 }
 
 /**
@@ -8393,7 +8406,16 @@ function remplirDetailClassement() {
 
   // Critère calculé sur plusieurs parties : on les liste.
   const colonne = critere.colonne || function (p) { return p.score + '/' + p.max; };
-  zone.innerHTML = '<div class="titre-section" style="margin-top:4px"><h3>Parties retenues</h3>' +
+  const n = critere.code === 'general' && l.niveau;
+  zone.innerHTML = (n
+    ? '<div class="detail-niveau">' +
+      '<div><span>Moyenne récente</span><strong>' + n.moyenneRecente + '</strong></div>' +
+      '<div><span>3 meilleures</span><strong>' + n.potentiel + '</strong></div>' +
+      '<div><span>Écart d’une partie à l’autre</span><strong>± ' + n.ecart + '</strong></div>' +
+      '<div><span>Fiabilité</span><strong>' + n.fiabilite + ' %</strong></div>' +
+      '<div class="total"><span>Niveau</span><strong>' + n.parFleche + ' /flèche × 60 = ' + l.indice + ' pts</strong></div>' +
+      '</div>' : '') +
+    '<div class="titre-section" style="margin-top:4px"><h3>Parties retenues</h3>' +
     '<span class="muet">' + l.liste.length + '</span></div>' +
     l.liste.map(function (p) {
       return '<div class="ligne" onclick="event.stopPropagation();ouvrirPartieClassement(\'' + p.id + '\', true)">' +
