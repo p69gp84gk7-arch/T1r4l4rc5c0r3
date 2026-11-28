@@ -422,7 +422,13 @@ verifie('couronne d’un 8 : rouge, d’un M : manquée', [ctx.couronneDe_(8), c
   const bil = c2.bilansCompetitions_('');
   verifie('28/11 : bilan Vincent — 2 participations, 1 victoire partagée, 1 deuxième',
     [bil['1'].participations, bil['1'].victoires, bil['1'].partagees, bil['1'].deuxiemes], [2, 1, 1, 1]);
-  verifie('28/11 : face-à-face Vincent contre Rémy — 0 V, 1 N, 1 D', bil['1'].adversaires.R, { gagnees: 0, nulles: 1, perdues: 1 });
+  const fa = bil['1'].adversaires.R;
+  verifie('28/11 : face-à-face Vincent contre Rémy — 0 V, 1 N, 1 D', [fa.gagnees, fa.nulles, fa.perdues], [0, 1, 1]);
+  verifie('28/11 : écart de points Vincent − Rémy : −20 au total, −10 en moyenne, pire −20',
+    [fa.ecart, fa.ecartMoyen, fa.plusLourde, fa.plusLarge], [-20, -10, -20, null]);
+  verifie('28/11 : points marqués par Vincent (238 + 215)', [bil['1'].points, bil['1'].moyennePoints], [453, 226.5]);
+  const duels = c2.duelsCompetitions_('1', 'R');
+  verifie('28/11 : deux duels Vincent – Rémy, dans l’ordre', duels.map(d => [d.a.score, d.b.score]), [[238, 238], [215, 235]]);
 }
 
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');

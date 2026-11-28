@@ -793,7 +793,15 @@ Le barème est en tête de `Progression.gs` (`scoreGeneral_`, `BAREME_GENERAL`).
 Le critère **Mini-compétitions** classe par victoires (une égalité en tête compte comme
 victoire partagée), puis 2ᵉ et 3ᵉ places. Toucher un archer montre son bilan (victoires,
 dont à égalité, taux de victoire, places), ses **face-à-face** avec chaque adversaire
-(victoires, nuls, défaites, en barre de couleur) et la liste de ses mini-compétitions.
+(victoires, nuls, défaites, en barre de couleur), avec les **écarts de points** (au total,
+par duel, plus large victoire, plus lourde défaite), ses **points marqués** (total et
+moyenne) et la liste de ses mini-compétitions. À victoires et places égales, les points
+marqués départagent.
+
+Dans **Comparer ▸ Deux archers**, la section **Face-à-face en mini-compétition** donne le
+bilan des deux archers l'un contre l'autre (victoires, égalités, points marqués, écart
+moyen, plus large victoire) et deux courbes : les points de chacun duel après duel, et
+l'écart de points (au-dessus de zéro, le premier archer gagne).
 
 Les parties d'une mini-compétition portent son identifiant (colonne `Compétition` de
 l'onglet Scores) ; les mini-compétitions plus anciennes sont relues dans l'onglet

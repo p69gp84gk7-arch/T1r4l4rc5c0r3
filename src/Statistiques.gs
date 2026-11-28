@@ -486,5 +486,7 @@ function apiComparaison(jeton, idA, idB, options, optionsB) {
   const a = profil(idA, options);
   const b = profil(idB, optionsB || options);
   if (!a || !b) return { ok: false, message: 'Archer introuvable.' };
-  return { ok: true, a: a, b: b, memeSelection: memeSelection };
+  // Deux archers différents : leurs mini-compétitions l'un contre l'autre.
+  const duels = String(idA) !== String(idB) ? duelsCompetitions_(idA, idB) : [];
+  return { ok: true, a: a, b: b, memeSelection: memeSelection, duels: duels };
 }

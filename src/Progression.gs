@@ -562,25 +562,58 @@ function bilansCompetitions_(depuis) {
     membres.forEach(function (e) {
       const b = out[e.adherentId] = out[e.adherentId] || {
         participations: 0, victoires: 0, partagees: 0, deuxiemes: 0, troisiemes: 0, adversaires: {}, liste: [],
+        points: 0,
       };
       b.participations++;
+      b.points += e.score;
       if (e.rang === 1) { b.victoires++; if (e.exAequo) b.partagees++; }
       if (e.rang === 2) b.deuxiemes++;
       if (e.rang === 3) b.troisiemes++;
       membres.forEach(function (x) {
         if (x.adherentId === e.adherentId) return;
-        const f = b.adversaires[x.adherentId] = b.adversaires[x.adherentId] || { gagnees: 0, nulles: 0, perdues: 0 };
+        const f = b.adversaires[x.adherentId] = b.adversaires[x.adherentId] ||
+          { gagnees: 0, nulles: 0, perdues: 0, ecart: 0, plusLarge: null, plusLourde: null };
         if (e.score > x.score) f.gagnees++;
         else if (e.score < x.score) f.perdues++;
         else f.nulles++;
+        // Écarts de points : cumul, plus large victoire, plus lourde défaite.
+        const d = e.score - x.score;
+        f.ecart += d;
+        if (d > 0 && (f.plusLarge === null || d > f.plusLarge)) f.plusLarge = d;
+        if (d < 0 && (f.plusLourde === null || d < f.plusLourde)) f.plusLourde = d;
       });
       b.liste.push({ id: cid, scoreId: e.scoreId, date: e.date, rang: e.rang, nb: e.nb, score: e.score, exAequo: e.exAequo });
     });
   });
   Object.keys(out).forEach(function (k) {
-    out[k].liste.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    const b = out[k];
+    b.liste.sort(function (a, c) { return a.date < c.date ? 1 : a.date > c.date ? -1 : 0; });
+    b.moyennePoints = Math.round((b.points / b.participations) * 10) / 10;
+    Object.keys(b.adversaires).forEach(function (id) {
+      const f = b.adversaires[id];
+      f.duels = f.gagnees + f.nulles + f.perdues;
+      f.ecartMoyen = Math.round((f.ecart / f.duels) * 10) / 10;
+    });
   });
   return out;
+}
+
+/**
+ * Les mini-compétitions où deux archers se sont affrontés, de la plus ancienne
+ * à la plus récente : [{ id, date, nb, a: { score, rang, scoreId }, b: {…} }].
+ */
+function duelsCompetitions_(idA, idB) {
+  const m = competitionsDesScores_();
+  const parCompetition = {};
+  Object.keys(m).forEach(function (scoreId) {
+    const e = m[scoreId];
+    if (e.adherentId !== String(idA) && e.adherentId !== String(idB)) return;
+    const c = parCompetition[e.id] = parCompetition[e.id] || { id: e.id, date: e.date, nb: e.nb };
+    c[e.adherentId === String(idA) ? 'a' : 'b'] = { score: e.score, rang: e.rang, scoreId: scoreId };
+  });
+  return Object.keys(parCompetition).map(function (k) { return parCompetition[k]; })
+    .filter(function (c) { return c.a && c.b; })
+    .sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
 }
 
 /** Podiums de mini-compétition : { adherentId: { premier, deuxieme, troisieme } }. */

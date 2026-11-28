@@ -6036,6 +6036,8 @@ function comparaisonHtml(r) {
     }
   }
 
+  if ((r.duels || []).length) html += duelsHtml(r.duels, a, b);
+
   const rangs = grapheMesures({
     id: 'gCompRangs', actif: (etat.graphesActifs || {}).gCompRangs,
     mesures: mesuresRangs(profils.map(function (x) {
@@ -6044,6 +6046,59 @@ function comparaisonHtml(r) {
   });
   if (rangs) html += '<div class="titre-section"><h2>Au fil des volées</h2></div><div class="carte">' + rangs + '</div>';
   return html;
+}
+
+/**
+ * Mini-compétitions de deux archers l'un contre l'autre : bilan, écarts de
+ * points, et la courbe des points de chacun, duel après duel.
+ */
+function duelsHtml(duels, a, b) {
+  let va = 0, vb = 0, nuls = 0, ecart = 0, plusLargeA = null, plusLargeB = null;
+  duels.forEach(function (d) {
+    const e = d.a.score - d.b.score;
+    ecart += e;
+    if (e > 0) { va++; if (plusLargeA === null || e > plusLargeA) plusLargeA = e; }
+    else if (e < 0) { vb++; if (plusLargeB === null || -e > plusLargeB) plusLargeB = -e; }
+    else nuls++;
+  });
+  const n = duels.length;
+  const signe = function (v) { return (v > 0 ? '+' : '') + String(Math.round(v * 10) / 10).replace('.', ','); };
+  const etiquettes = duels.map(function (d) { return dateFr(d.date).slice(0, 5); });
+  const point = function (x, autre) {
+    return { v: x.score, texte: x.score + ' pts' + (x.rang === 1 ? ' 🏆' : '') +
+      ' <span class="muet">(' + signe(x.score - autre.score) + ')</span>' };
+  };
+  const g = grapheMesures({
+    id: 'gCompDuels',
+    mesures: [
+      { code: 'points', libelle: 'Points marqués', unite: 'pts', sens: 'haut', aligne: true, etiquettes: etiquettes,
+        aide: 'Les points de chacun, mini-compétition après mini-compétition.',
+        series: [
+          { nom: a.nom, points: duels.map(function (d) { return point(d.a, d.b); }) },
+          { nom: b.nom, points: duels.map(function (d) { return point(d.b, d.a); }) },
+        ] },
+      { code: 'ecart', libelle: 'Écart', unite: 'pts', type: 'barres', aligne: true, etiquettes: etiquettes,
+        aide: 'Points de ' + a.nom + ' moins ceux de ' + b.nom + ' : au-dessus de zéro, ' + a.nom + ' gagne.',
+        series: [{ nom: a.nom + ' − ' + b.nom, points: duels.map(function (d) {
+          return { v: d.a.score - d.b.score, texte: signe(d.a.score - d.b.score) + ' pts' };
+        }) }] },
+    ],
+  });
+  const ligne = function (libelle, x, y) {
+    return '<tr><td>' + libelle + '</td><td>' + x + '</td><td>' + y + '</td></tr>';
+  };
+  return '<div class="titre-section"><h2>Face-à-face en mini-compétition</h2>' +
+    '<span class="muet">' + n + ' duel' + (n > 1 ? 's' : '') + '</span></div><div class="carte">' +
+    '<table class="tableau comparaison"><thead><tr><th></th><th>' + esc(a.nom) + '</th><th>' + esc(b.nom) +
+    '</th></tr></thead><tbody>' +
+    ligne('Victoires', '<strong>' + va + '</strong>', '<strong>' + vb + '</strong>') +
+    ligne('Égalités', nuls, nuls) +
+    ligne('Points marqués',
+      duels.reduce(function (t, d) { return t + d.a.score; }, 0).toLocaleString('fr-FR'),
+      duels.reduce(function (t, d) { return t + d.b.score; }, 0).toLocaleString('fr-FR')) +
+    ligne('Écart moyen par duel', signe(ecart / n), signe(-ecart / n)) +
+    ligne('Plus large victoire', plusLargeA !== null ? '+' + plusLargeA : '—', plusLargeB !== null ? '+' + plusLargeB : '—') +
+    '</tbody></table>' + (g || '') + '</div>';
 }
 
 /* ---------- Graphique à mesures multiples, relié à un blason ---------- */
@@ -8113,15 +8168,17 @@ const CRITERES_CLASSEMENT = [
         (bonus ? '<br><span class="muet">dont ' + bonus + ' de bonus</span>' : '');
     } },
   { code: 'competitions', label: 'Mini-compétitions',
-    // Victoires d'abord, puis 2ᵉ places, puis 3ᵉ places.
+    // Victoires d'abord, puis 2ᵉ places, 3ᵉ places, et enfin les points marqués.
     lire: function (l) {
       const c = l.competitions;
-      return c && c.participations ? c.victoires + c.deuxiemes / 100 + c.troisiemes / 10000 : null;
+      return c && c.participations
+        ? c.victoires + c.deuxiemes / 100 + c.troisiemes / 10000 + (c.points || 0) / 1e9 : null;
     },
     afficher: function (l) {
       const c = l.competitions;
       return '🏆 ' + c.victoires + '<br><span class="muet">' + (c.deuxiemes ? c.deuxiemes + '× 2ᵉ · ' : '') +
-        (c.troisiemes ? c.troisiemes + '× 3ᵉ · ' : '') + 'sur ' + c.participations + '</span>';
+        (c.troisiemes ? c.troisiemes + '× 3ᵉ · ' : '') + 'sur ' + c.participations + '<br>' +
+        (c.points || 0).toLocaleString('fr-FR') + ' pts marqués</span>';
     } },
   { code: 'moyenne', label: 'Moyenne', lire: function (l) { return l.moyenne; },
     afficher: function (l) { return l.moyenne + '<span class="muet"> pts/fl.</span>'; },
@@ -8518,14 +8575,22 @@ function detailCompetitions(l) {
     '<strong>🏆 ' + c.victoires + ' <em>(' + pct + ' %)</em></strong></div>' +
     '<div><span>2ᵉ places</span><strong>' + c.deuxiemes + '</strong></div>' +
     (c.troisiemes ? '<div><span>3ᵉ places</span><strong>' + c.troisiemes + '</strong></div>' : '') +
+    '<div class="total"><span>Points marqués<small>en moyenne ' +
+    String(c.moyennePoints).replace('.', ',') + ' par mini-compétition</small></span><strong>' +
+    (c.points || 0).toLocaleString('fr-FR') + ' pts</strong></div>' +
     '</div>' +
     (adversaires.length
       ? '<div class="titre-section" style="margin-top:4px"><h3>Face-à-face</h3></div><div class="face-a-face">' +
         adversaires.map(function (a) {
           const total = a.gagnees + a.nulles + a.perdues;
+          const signe = function (v) { return (v > 0 ? '+' : '') + String(v).replace('.', ','); };
           return '<div><span>contre <strong>' + esc(a.nom) + '</strong></span>' +
             '<span class="bilan"><b class="g">' + a.gagnees + ' V</b> · <b class="n">' + a.nulles + ' N</b> · ' +
             '<b class="p">' + a.perdues + ' D</b></span>' +
+            '<span class="ecarts">Écart <b class="' + (a.ecart > 0 ? 'g' : a.ecart < 0 ? 'p' : 'n') + '">' +
+            signe(a.ecart) + ' pts</b> au total, ' + signe(a.ecartMoyen) + ' par duel' +
+            (a.plusLarge !== null ? ' · plus large victoire <b class="g">+' + a.plusLarge + '</b>' : '') +
+            (a.plusLourde !== null ? ' · plus lourde défaite <b class="p">' + a.plusLourde + '</b>' : '') + '</span>' +
             '<span class="barre-fa"><i class="g" style="width:' + (100 * a.gagnees / total) + '%"></i>' +
             '<i class="n" style="width:' + (100 * a.nulles / total) + '%"></i>' +
             '<i class="p" style="width:' + (100 * a.perdues / total) + '%"></i></span></div>';
