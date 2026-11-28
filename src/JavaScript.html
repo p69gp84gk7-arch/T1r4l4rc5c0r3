@@ -183,8 +183,13 @@ function remplirSelect(id, valeurs, selection, vide) {
   el.innerHTML = html;
 }
 
-function modale(html) {
-  document.getElementById('modaleContenu').innerHTML = html;
+function modale(html, garderDefilement) {
+  const contenu = document.getElementById('modaleContenu');
+  // Redessiner une fenêtre déjà ouverte (une case cochée) ne doit pas la ramener en haut.
+  const zones = garderDefilement ? [contenu, contenu.parentNode] : [];
+  const avant = zones.map(function (z) { return z ? z.scrollTop : 0; });
+  contenu.innerHTML = html;
+  zones.forEach(function (z, i) { if (z) z.scrollTop = avant[i]; });
   document.getElementById('modale').classList.add('ouverte');
 }
 function fermerModale() {
@@ -689,10 +694,19 @@ function rendreBareme() {
         return typeof v === 'object' ? option(v.valeur, v.libelle, actuelle) : option(v, v, actuelle);
       }).join('') + '</select>';
   };
-  const nombre = function (i, cle, v, min) {
-    return '<input type="number" inputmode="numeric" min="' + (min || 0) + '" value="' + esc(v) +
-      '" onchange="majLigneBareme(' + i + ',\'' + cle + '\',this.value)">';
+  // Des listes plutôt que des chiffres à taper : impossible de saisir une valeur absurde.
+  const liste = function (i, cle, valeurs, actuelle, unite) {
+    const toutes = valeurs.indexOf(Number(actuelle)) === -1 ? valeurs.concat([Number(actuelle)]) : valeurs;
+    return choix(i, cle, toutes.sort(function (a, b) { return a - b; }).map(function (v) {
+      return { valeur: v, libelle: v + (unite || '') };
+    }), actuelle);
   };
+  const plage = function (de, a, pas) {
+    const t = [];
+    for (let v = de; v <= a; v += pas) t.push(v);
+    return t;
+  };
+  const DISTANCES_BAREME = [5, 6, 7, 8, 9, 10, 12, 15, 18, 20, 25, 30, 35, 40, 50, 60, 70, 90];
   modale('<h2>Barème des flèches</h2>' +
     '<p class="muet">' + (etat.baremePerso ? 'Barème propre au club.' : 'Barème FFTA (Règlements généraux, édition février 2023).') +
     ' Il fixe, pour chaque plume ou flèche, la distance, le blason, le nombre de flèches et le score à réaliser. ' +
@@ -708,19 +722,20 @@ function rendreBareme() {
         '<div><label>Type</label>' + choix(i, 'type', ['Plume', 'Flèche'], n.type) + '</div>' +
         '<div><label>Niveau</label><input value="' + esc(n.niveau) + '" onchange="majLigneBareme(' + i + ',\'niveau\',this.value)"></div>' +
         '<div><label>Arme</label>' + choix(i, 'arme', [{ valeur: '', libelle: 'Toutes' }].concat(etat.ref.armes || []), n.arme) + '</div>' +
-        '<div><label>Distance (m)</label>' + nombre(i, 'distance', n.distance, 1) + '</div>' +
+        '<div><label>Distance</label>' + liste(i, 'distance', DISTANCES_BAREME, n.distance, ' m') + '</div>' +
         '<div><label>Blason</label>' + choix(i, 'blason', etat.ref.blasons || [], n.blason) + '</div>' +
-        '<div><label>Volées</label>' + nombre(i, 'volees', n.volees, 1) + '</div>' +
-        '<div><label>Flèches / volée</label>' + nombre(i, 'parVolee', n.parVolee, 1) + '</div>' +
-        '<div><label>Score à réaliser</label>' + nombre(i, 'seuil', n.seuil) + '</div>' +
-        '<div><label>Nombre de fois</label>' + nombre(i, 'fois', n.fois, 1) + '</div>' +
+        '<div><label>Volées</label>' + liste(i, 'volees', [1, 2, 3, 4, 5, 6, 8, 10, 12], n.volees) + '</div>' +
+        '<div><label>Flèches / volée</label>' + liste(i, 'parVolee', [3, 4, 5, 6], n.parVolee) + '</div>' +
+        '<div><label>Score à réaliser</label>' +
+          liste(i, 'seuil', plage(0, (n.volees || 1) * (n.parVolee || 1) * 10, 5), n.seuil, ' pts') + '</div>' +
+        '<div><label>Nombre de fois</label>' + liste(i, 'fois', plage(1, 10, 1), n.fois, ' ×') + '</div>' +
         '</div></div>';
     }).join('') +
     '<div class="actions">' +
     '<button type="button" class="secondaire" onclick="ajouterLigneBareme()">+ Ajouter un niveau</button>' +
     '<button type="button" class="secondaire" onclick="retablirBareme()">Rétablir le barème FFTA</button></div>' +
     '<div class="actions"><button type="button" class="secondaire" onclick="fermerModale()">Annuler</button>' +
-    '<button type="button" class="principal" id="btnEnregistrerBareme" onclick="enregistrerBareme()">Enregistrer</button></div>');
+    '<button type="button" class="principal" id="btnEnregistrerBareme" onclick="enregistrerBareme()">Enregistrer</button></div>', true);
 }
 
 function majLigneBareme(i, cle, valeur) {
@@ -729,7 +744,7 @@ function majLigneBareme(i, cle, valeur) {
   n[cle] = ['distance', 'volees', 'parVolee', 'seuil', 'fois'].indexOf(cle) !== -1 ? Number(valeur) : valeur;
   // Le code suit le nom : une ligne renommée devient un autre niveau.
   if (cle === 'type' || cle === 'niveau' || cle === 'arme') n.code = '';
-  if (cle === 'type' || cle === 'niveau' || cle === 'arme' || cle === 'actif') rendreBareme();
+  if (['type', 'niveau', 'arme', 'actif', 'volees', 'parVolee'].indexOf(cle) !== -1) rendreBareme();
 }
 
 function ajouterLigneBareme() {
@@ -1121,7 +1136,7 @@ function rendreNiveauxManuels() {
         }).join('') + '</div>';
     }).join('') +
     '<div class="actions"><button type="button" class="secondaire" onclick="ouvrirFiche(\'' + e.id + '\')">Annuler</button>' +
-    '<button type="button" class="principal" id="btnNiveauxManuels" onclick="enregistrerNiveauxManuels()">Enregistrer</button></div>');
+    '<button type="button" class="principal" id="btnNiveauxManuels" onclick="enregistrerNiveauxManuels()">Enregistrer</button></div>', true);
 }
 
 function cocherNiveauManuel(i, coche) {
@@ -1711,7 +1726,8 @@ function remplirNiveaux(selection) {
 /** Montre le choix du niveau pour l'« Entraînement flèche », et son objectif. */
 function majChampNiveau() {
   const visible = disciplineANiveaux();
-  document.getElementById('champNiveau').style.display = visible ? '' : 'none';
+  // En passage, le niveau se choisit archer par archer (liste des participants).
+  document.getElementById('champNiveau').style.display = visible && !competition.passage ? '' : 'none';
   if (!visible) return;
   const sel = document.getElementById('scoreNiveau');
   if (!sel.options.length || (competition.passage && sel.value === '') ||
@@ -1757,6 +1773,134 @@ function appliquerNiveau() {
   poserOption('scoreParVolee', n.parVolee, n.parVolee + ' flèches');
   memoriserBlason();
   recalculerValeurs();
+}
+
+/* ---------- Passage : une flèche par archer ---------- */
+
+function optionsNiveaux(selection) {
+  const actifs = (etat.ref.bareme || []).filter(function (n) { return n.actif; });
+  return ['Plume', 'Flèche'].map(function (t) {
+    const liste = actifs.filter(function (n) { return n.type === t; });
+    return liste.length ? '<optgroup label="' + (t === 'Plume' ? 'Plumes' : 'Flèches') + '">' +
+      liste.map(function (n) {
+        return option(n.code, n.libelle + ' · ' + n.distance + ' m', selection);
+      }).join('') + '</optgroup>' : '';
+  }).join('');
+}
+
+/** Niveau donné à un archer qu'on ajoute : celui choisi « pour tous », sinon la flèche blanche. */
+function niveauNouvelArcher() {
+  return etat.niveauPassageTous || niveauParDefaut();
+}
+
+function archerCourant() {
+  return competition.archers.filter(function (a) { return a.id === competition.courant; })[0] || null;
+}
+
+/** Distance, blason et format de l'archer affiché : ceux de SA flèche. */
+function appliquerNiveauArcher(a) {
+  if (!competition.passage || !a || !a.niveau) return;
+  const sel = document.getElementById('scoreNiveau');
+  if (!Array.prototype.some.call(sel.options, function (o) { return o.value === a.niveau; })) remplirNiveaux(a.niveau);
+  sel.value = a.niveau;
+  appliquerNiveau();
+}
+
+function tireesCarte(a) {
+  return (a.fleches || []).filter(function (v) { return v !== undefined && v !== null; }).length;
+}
+
+/** Liste « Flèche de chaque archer » dans les réglages du passage. */
+function rendreNiveauxParticipants() {
+  const zone = document.getElementById('niveauxParticipants');
+  if (!zone) return;
+  zone.hidden = !competition.passage || !competition.archers.length;
+  if (zone.hidden) { zone.innerHTML = ''; return; }
+  zone.innerHTML = '<label>Flèche de chaque archer</label>' +
+    '<div class="ligne-niveau-archer tous"><span>Pour tous</span><select onchange="affecterNiveauTous(this.value)">' +
+    '<option value="">Choisir…</option>' + optionsNiveaux('') + '</select></div>' +
+    competition.archers.map(function (a) {
+      const n = niveauParCode(a.niveau);
+      return '<div class="ligne-niveau-archer">' + (n ? pastilleNiveau(n, false) : '') +
+        '<span>' + esc(a.nom) + '</span><select onchange="affecterNiveau(\'' + a.id + '\', this.value)">' +
+        optionsNiveaux(a.niveau) + '</select></div>';
+    }).join('');
+}
+
+/** Sélecteur sur le carton : la flèche que passe l'archer affiché. */
+function rendreNiveauCarte() {
+  const zone = document.getElementById('niveauCarte');
+  if (!zone) return;
+  const a = archerCourant();
+  zone.hidden = !(competition.passage && etat.reglagesValides && a);
+  if (zone.hidden) { zone.innerHTML = ''; return; }
+  const n = niveauParCode(a.niveau);
+  const bloque = estEnDirect() && !estMaitreDirect();
+  zone.innerHTML = (n ? pastilleNiveau(n, false) : '') + '<span>' + esc(a.nom) + ' passe</span>' +
+    '<select' + (bloque ? ' disabled' : '') + ' onchange="affecterNiveau(\'' + a.id + '\', this.value)">' +
+    optionsNiveaux(a.niveau) + '</select>' +
+    (n ? '<span class="muet">' + n.distance + ' m · ' + esc(n.blason) + ' · ' + n.seuil + ' pts</span>' : '');
+}
+
+/**
+ * Change la flèche d'un archer. Si sa carte est entamée et que le format
+ * change (blason, volées, flèches), ses flèches sont effacées — après accord.
+ */
+function affecterNiveau(id, code, sansConfirmation) {
+  const a = competition.archers.filter(function (x) { return x.id === id; })[0];
+  const nouveau = niveauParCode(code);
+  if (!a || !nouveau || a.niveau === code) return Promise.resolve(false);
+  sauverCarteCourante();
+  const ancien = niveauParCode(a.niveau);
+  const memeFormat = ancien && ancien.blason === nouveau.blason && ancien.volees === nouveau.volees &&
+    ancien.parVolee === nouveau.parVolee;
+  const appliquer = function () {
+    a.niveau = code;
+    if (!memeFormat) { a.fleches = []; a.impacts = []; a.index = 0; a.validees = []; }
+    if (a.id === competition.courant) {
+      competition.courant = null;
+      chargerCarte(a.id);
+    }
+    rendreNiveauxParticipants();
+    majCompetition();
+    majResumeReglages();
+    programmerReglagesDirect();
+    return true;
+  };
+  if (memeFormat || !tireesCarte(a) || sansConfirmation) return Promise.resolve(appliquer());
+  return confirmer({
+    titre: a.nom + ' : ' + nouveau.libelle + ' ?',
+    message: 'Le format change (' + nouveau.distance + ' m, ' + nouveau.blason + ', ' + nouveau.volees + ' × ' +
+      nouveau.parVolee + ') : les ' + tireesCarte(a) + ' flèches déjà notées pour cet archer seront effacées.',
+    valider: 'Changer et effacer',
+  }).then(function (oui) {
+    if (oui) return appliquer();
+    rendreNiveauxParticipants();
+    rendreNiveauCarte();
+    return false;
+  });
+}
+
+function affecterNiveauTous(code) {
+  if (!code) return;
+  etat.niveauPassageTous = code;
+  const entamees = competition.archers.filter(function (a) { return a.niveau !== code && tireesCarte(a); });
+  const faire = function () {
+    competition.archers.forEach(function (a) { affecterNiveau(a.id, code, true); });
+    rendreNiveauxParticipants();
+  };
+  if (!entamees.length) { faire(); return; }
+  confirmer({
+    titre: 'Même flèche pour tous ?',
+    message: entamees.length + ' carte(s) déjà entamée(s) pourraient être effacées si le format change.',
+    valider: 'Appliquer à tous',
+  }).then(function (oui) { if (oui) faire(); else rendreNiveauxParticipants(); });
+}
+
+function niveauxDesArchers() {
+  const m = {};
+  competition.archers.forEach(function (a) { if (a.niveau) m[a.id] = a.niveau; });
+  return m;
 }
 
 function infoPassage() {
@@ -2045,7 +2189,7 @@ function instantaneSeance() {
     index: saisie.index,
     validees: saisie.validees.slice(),
     archers: competition.archers.map(function (a) {
-      return { id: a.id, nom: a.nom, libre: !!a.libre, fleches: a.fleches.slice(), impacts: a.impacts.slice(),
+      return { id: a.id, nom: a.nom, libre: !!a.libre, niveau: a.niveau || '', fleches: a.fleches.slice(), impacts: a.impacts.slice(),
         index: a.index, validees: (a.validees || []).slice() };
     }),
     courant: competition.courant,
@@ -2093,7 +2237,7 @@ function restaurerSeance(b, nouvelle) {
   brouillon.id = nouvelle ? null : (b.id || null);
   if (competition.actif) {
     competition.archers = (b.archers || []).map(function (a) {
-      return { id: a.id, nom: a.nom, libre: !!a.libre, fleches: (a.fleches || []).slice(),
+      return { id: a.id, nom: a.nom, libre: !!a.libre, niveau: a.niveau || '', fleches: (a.fleches || []).slice(),
         impacts: (a.impacts || []).slice(), index: a.index || 0,
         validees: a.validees ? a.validees.slice() : voleesPleines(a.fleches) };
     });
@@ -3302,6 +3446,7 @@ function majTypeSaisie() {
   document.getElementById('blocParticipants').style.display =
     (c && etat.saisitPourAutres && !estEnDirect()) ? '' : 'none';
   document.getElementById('ajoutLibre').hidden = !competition.passage;
+  rendreNiveauxParticipants();
   document.getElementById('indiceParticipants').textContent = competition.passage
     ? 'Cochez les inscrits qui passent leur flèche, ou ajoutez un débutant sans compte. ' +
       'Les inscrits peuvent aussi noter leurs flèches depuis leur téléphone.'
@@ -3314,7 +3459,7 @@ function majTypeSaisie() {
   document.getElementById('btnScore').textContent = estEnDirect()
     ? (competition.passage ? 'Terminer et enregistrer les passages' : 'Terminer et enregistrer pour tous')
     : etat.modification ? 'Enregistrer les modifications'
-      : (c ? 'Enregistrer la mini-compétition' : 'Enregistrer la partie');
+      : (competition.passage ? 'Enregistrer les passages' : c ? 'Enregistrer la mini-compétition' : 'Enregistrer la partie');
   // En direct, seul l'encadrement clôt la séance ; les autres saisissent.
   document.getElementById('btnScore').style.display =
     (!etat.reglagesValides || (estEnDirect() && !maitre)) ? 'none' : '';
@@ -3347,12 +3492,14 @@ function ajouterParticipantLibre() {
   const deja = competition.archers.some(function (a) { return a.nom.toLowerCase() === nom.toLowerCase(); });
   if (deja) { notifier(nom + ' est déjà dans la liste.', true); return; }
   const id = 'LIBRE-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  competition.archers.push({ id: id, nom: nom, libre: true, fleches: [], impacts: [], index: 0, validees: [] });
+  competition.archers.push({ id: id, nom: nom, libre: true, niveau: niveauNouvelArcher(),
+    fleches: [], impacts: [], index: 0, validees: [] });
   if (!competition.courant) chargerCarte(id);
   champ.value = '';
   rendreParticipants();
   majCompetition();
   majVerrouSeance();
+  rendreNiveauxParticipants();
 }
 document.getElementById('nomLibre').addEventListener('keydown', function (e) {
   if (e.key === 'Enter') { e.preventDefault(); ajouterParticipantLibre(); }
@@ -3368,6 +3515,7 @@ document.getElementById('participants').addEventListener('change', function (e) 
   if (c.checked) {
     competition.archers.push({
       id: c.value, nom: inscrit ? inscrit.prenom + ' ' + inscrit.nom : c.dataset.nom, libre: libre,
+      niveau: competition.passage ? niveauNouvelArcher() : '',
       fleches: [], impacts: [], index: 0, validees: [],
     });
     if (!competition.courant) chargerCarte(c.value);
@@ -3405,10 +3553,12 @@ document.getElementById('participants').addEventListener('change', function (e) 
   if (etiquette) etiquette.classList.toggle('coche', c.checked);
   majCompetition();
   majVerrouSeance();
+  rendreNiveauxParticipants();
 });
 
 function retirerParticipant(id) {
   competition.archers = competition.archers.filter(function (a) { return a.id !== id; });
+  setTimeout(rendreNiveauxParticipants, 0);
   if (competition.courant === id) {
     competition.courant = null;
     if (competition.archers.length) chargerCarte(competition.archers[0].id);
@@ -3438,7 +3588,9 @@ function chargerCarte(id) {
   saisie.index = a.index;
   saisie.validees = (a.validees || []).slice();
   saisie.visee = null;
+  appliquerNiveauArcher(a);
   rendreSaisie();
+  rendreNiveauCarte();
 }
 
 /** Onglets des participants et classement provisoire. */
@@ -3456,26 +3608,30 @@ function majCompetition() {
   };
 
   const verrouille = estEnDirect() && !etat.saisitPourAutres;
-  const n = competition.passage ? niveauChoisi() : null;
+  const niveauDe = function (a) { return competition.passage ? niveauParCode(a.niveau) : null; };
   onglets.innerHTML = competition.archers.map(function (a) {
+    const n = niveauDe(a);
     const reussi = n && total(a) >= n.seuil;
     return '<button type="button" class="' + (a.id === competition.courant ? 'actif' : '') +
       (verrouille && a.id !== etat.moi.id ? ' verrou' : '') +
-      '" onclick="chargerCarte(\'' + a.id + '\')">' + esc(a.nom) +
+      '" onclick="chargerCarte(\'' + a.id + '\')">' + (n ? pastilleNiveau(n, false) : '') + esc(a.nom) +
       '<span class="pts">' + (reussi ? '✅ ' : '') + total(a) + ' pts</span></button>';
   }).join('') || '<span class="muet">Aucun participant sélectionné.</span>';
+  rendreNiveauCarte();
 
-  if (n) {
-    classement.innerHTML = '<div class="titre-section"><h3>' + pastilleNiveau(n, false) + ' ' + esc(n.libelle) +
-      '</h3><span class="muet">objectif ' + n.seuil + ' pts en ' + n.requis + ' flèches</span></div>' +
-      '<table class="tableau"><thead><tr><th>Archer</th><th>Flèches</th><th>Score</th><th>Objectif</th></tr>' +
-      '</thead><tbody>' + competition.archers.slice().sort(function (x, y) { return total(y) - total(x); })
-      .map(function (a) {
+  if (competition.passage) {
+    classement.innerHTML = '<div class="titre-section"><h3>Objectifs du passage</h3>' +
+      '<span class="muet">' + competition.archers.length + ' archer' + (competition.archers.length > 1 ? 's' : '') +
+      '</span></div><table class="tableau"><thead><tr><th>Archer</th><th>Flèches</th><th>Score</th><th>Objectif</th></tr>' +
+      '</thead><tbody>' + competition.archers.map(function (a) {
+        const n = niveauDe(a);
         const t = total(a);
-        const reste = n.seuil - t;
-        return '<tr><td>' + esc(a.nom) + (a.libre ? ' <span class="muet">sans compte</span>' : '') + '</td>' +
-          '<td>' + tirees(a) + '/' + n.requis + '</td><td><strong>' + t + '</strong></td>' +
-          '<td>' + (reste <= 0 ? '✅ atteint' : 'encore ' + reste) + '</td></tr>';
+        const reste = n ? n.seuil - t : 0;
+        return '<tr><td>' + (n ? pastilleNiveau(n, false) + ' ' : '') + esc(a.nom) +
+          (a.libre ? ' <span class="muet">sans compte</span>' : '') +
+          (n ? '<br><span class="muet">' + esc(n.libelle) + '</span>' : '') + '</td>' +
+          '<td>' + tirees(a) + (n ? '/' + n.requis : '') + '</td><td><strong>' + t + '</strong></td>' +
+          '<td>' + (!n ? '—' : reste <= 0 ? '✅ atteint' : 'encore ' + reste) + '</td></tr>';
       }).join('') + '</tbody></table>';
     return;
   }
@@ -3504,6 +3660,15 @@ function majCompetition() {
  */
 function resumeReglagesTexte() {
   const valeur = function (id) { return document.getElementById(id).value; };
+  if (competition.passage) {
+    // Plusieurs flèches dans le même passage : on les cite toutes.
+    const codes = competition.archers.map(function (a) { return a.niveau; })
+      .filter(function (c, i, t) { return c && t.indexOf(c) === i; });
+    return [dateFr(valeur('scoreDate')), codes.map(function (c) {
+      const n = niveauParCode(c);
+      return n ? n.libelle + ' (' + n.distance + ' m)' : '';
+    }).filter(Boolean).join(', ') || 'niveau à choisir'].join(' · ');
+  }
   return [
     dateFr(valeur('scoreDate')), valeur('scoreDiscipline'),
     niveauChoisi() ? niveauChoisi().libelle : '',
@@ -3536,9 +3701,11 @@ function majRecapReglages() {
     (estEnDirect()
       ? '<span class="puce vert">en direct</span>'
       : '<span class="boutons-recap">' +
+        (competition.passage ? '<button type="button" class="secondaire" onclick="lancerDirect()" ' +
+          'title="Facultatif : les inscrits notent aussi depuis leur téléphone">📡 Direct</button>' : '') +
         '<button type="button" class="secondaire" onclick="ouvrirReglages()">Réglages</button>' +
         '<button type="button" class="danger-doux" onclick="annulerPartie()">' +
-        (etat.modification ? 'Abandonner' : 'Annuler la partie') + '</button></span>') +
+        (etat.modification ? 'Abandonner' : competition.actif ? 'Annuler' : 'Annuler la partie') + '</button></span>') +
     '</div>' +
     (etat.modification
       ? '<div class="lignes">Partie du <strong>' + dateFr(etat.modification.date) + '</strong> déjà enregistrée. ' +
@@ -3622,7 +3789,7 @@ function ouvrirReglages(type) {
   document.getElementById('frSous').textContent = estEnDirect() && !estMaitreDirect()
     ? 'Réglages fixés par le créateur de la mini-compétition'
     : 'À vérifier avant d’ouvrir le carton';
-  document.getElementById('btnValiderReglages').textContent = competition.actif && !estEnDirect()
+  document.getElementById('btnValiderReglages').textContent = competition.actif && !competition.passage && !estEnDirect()
     ? 'Valider et lancer en direct'
     : (etat.reglagesValides ? 'Valider les réglages' : 'Valider et ouvrir le carton');
   document.getElementById('frAnnuler').textContent = etat.reglagesValides ? 'Annuler' : 'Plus tard';
@@ -3650,8 +3817,8 @@ function validerReglages() {
     notifier('Cochez au moins un archer participant.', true);
     return;
   }
-  if (competition.passage && !niveauChoisi()) {
-    notifier('Choisissez la plume ou la flèche passée.', true);
+  if (competition.passage && competition.archers.some(function (a) { return !niveauParCode(a.niveau); })) {
+    notifier('Choisissez la plume ou la flèche de chaque archer.', true);
     return;
   }
   etat.reglagesValides = true;
@@ -3660,8 +3827,17 @@ function validerReglages() {
   rendreSaisie();
   // Une mini-compétition part directement en direct : chacun remplit les
   // cartes depuis son téléphone, sans second bouton à trouver.
-  if (competition.actif && !estEnDirect() && competition.archers.length >= (competition.passage ? 1 : 2)) {
+  // Une mini-compétition part directement en direct. Un passage se note sur
+  // ce téléphone ; le direct reste possible (bouton du récapitulatif).
+  if (competition.actif && !competition.passage && !estEnDirect() && competition.archers.length >= 2) {
     lancerDirect();
+    return;
+  }
+  if (competition.passage && !estEnDirect()) {
+    if (!competition.courant && competition.archers.length) chargerCarte(competition.archers[0].id);
+    else if (competition.courant) { const a = competition.courant; competition.courant = null; chargerCarte(a); }
+    majCompetition();
+    notifier(libellePassage() + ' prêt : notez les flèches de chaque archer.');
     return;
   }
   if (!seanceEnCours()) {
@@ -3905,6 +4081,7 @@ function appliquerCompetitionDistante(c) {
     const d = (c.cartes || {})[p.id] || {};
     const carte = {
       id: p.id, nom: p.nom, libre: !!p.libre,
+      niveau: ((c.reglages || {}).niveaux || {})[p.id] || (((c.reglages || {}).passage) || {}).code || '',
       fleches: (d.fleches || []).slice(),
       impacts: (d.impacts || []).slice(),
       index: d.index || 0,
@@ -4162,18 +4339,21 @@ function afficherResultatPassage(r) {
       esc(etat.moi.prenom + ' ' + etat.moi.nom) + badgesNiveaux(etat.moi.id);
   }
   const blanc = r.officiel === false;
-  modale('<h2>' + pastilleNiveau(n, true) + ' ' + esc(n.libelle || 'Passage de flèche') + '</h2>' +
+  const plumes = (r.classement || []).some(function (c) { return c.niveau && c.niveau.fois > 1; });
+  modale('<h2>' + (blanc ? 'Entraînement au passage' : 'Résultats du passage') + '</h2>' +
     (blanc ? '<p><span class="puce orange">Entraînement</span> Ce passage ne valide aucun niveau.</p>' : '') +
-    '<p class="muet">' + esc(r.message) + ' Objectif : ' + n.seuil + ' points en ' + n.requis + ' flèches' +
-    (n.fois > 1 ? ', ' + n.fois + ' fois' : '') + '.</p>' +
+    '<p class="muet">' + esc(r.message) + '</p>' +
     '<div class="carte"><table class="tableau"><thead><tr><th>Archer</th><th>Score</th><th>Résultat</th></tr>' +
     '</thead><tbody>' + (r.classement || []).map(function (c) {
-      return '<tr><td>' + esc(c.archer) + (c.libre ? ' <span class="muet">sans compte</span>' : '') + '</td>' +
+      const nv = c.niveau || n;
+      return '<tr><td>' + pastilleNiveau(nv, c.reussi && !blanc) + ' ' + esc(c.archer) +
+        (c.libre ? ' <span class="muet">sans compte</span>' : '') +
+        '<br><span class="muet">' + esc(nv.libelle || '') + ' · objectif ' + nv.seuil + '</span></td>' +
         '<td><strong>' + c.score + '</strong>/' + c.max + '</td><td>' +
         (c.reussi ? (blanc ? '✅ Score atteint' : '✅ Réussi') : c.incomplet ? 'Incomplet (' + c.nbFleches + ' flèches)' : 'Pas encore, il manque ' + c.manque + ' pts') +
         '</td></tr>';
     }).join('') + '</tbody></table></div>' +
-    (n.fois > 1 ? '<p class="muet">Plume : le score doit être réalisé ' + n.fois + ' fois. Le suivi de chacun ' +
+    (plumes ? '<p class="muet">Plumes : le score doit être réalisé plusieurs fois. Le suivi de chacun ' +
       'est dans Progression ▸ Flèches.</p>' : '') +
     ((r.echecs || []).length ? '<p class="muet">Non enregistré : ' + esc(r.echecs.join(' · ')) + '</p>' : '') +
     '<button class="principal" onclick="fermerModale()">Terminé</button>');
@@ -4329,6 +4509,7 @@ function reglagesPartie() {
     lieu: document.getElementById('scoreLieu').value,
     niveau: disciplineANiveaux() ? document.getElementById('scoreNiveau').value : '',
     passage: competition.passage ? infoPassage() : undefined,
+    niveaux: competition.passage ? niveauxDesArchers() : undefined,
   };
 }
 
@@ -4425,8 +4606,61 @@ function enregistrerPartie(confirme) {
   });
 }
 
+/** Passage noté sur ce téléphone, sans direct. */
+function enregistrerPassageLocal(confirme) {
+  sauverCarteCourante();
+  const btn = document.getElementById('btnScore');
+  const archers = competition.archers.map(function (a) {
+    const fleches = [];
+    const impacts = [];
+    (a.fleches || []).forEach(function (v, i) {
+      if (v === undefined || v === null) return;
+      fleches.push(v);
+      impacts.push((a.impacts || [])[i] || null);
+    });
+    return { id: a.id, nom: a.nom, libre: !!a.libre, niveau: a.niveau, fleches: fleches, impacts: impacts };
+  }).filter(function (a) { return a.fleches.length; });
+  if (!archers.length) { notifier('Notez les flèches d’au moins un archer.', true); return; }
+  const incomplets = archers.filter(function (a) {
+    const n = niveauParCode(a.niveau);
+    return n && a.fleches.length < n.requis;
+  });
+  if (incomplets.length && !confirme) {
+    confirmer({
+      titre: 'Cartes incomplètes',
+      message: incomplets.map(function (a) { return a.nom; }).join(', ') + ' : toutes les flèches ne sont pas notées. ' +
+        'Un passage incomplet ne peut pas être réussi.',
+      valider: 'Enregistrer quand même',
+      annuler: 'Continuer la saisie',
+      danger: false,
+    }).then(function (oui) { if (oui) enregistrerPassageLocal(true); });
+    return;
+  }
+  const data = reglagesPartie();
+  data.archers = archers;
+  data.brouillonId = brouillon.id;
+  clearTimeout(brouillon.minuteur);
+  btn.disabled = true;
+  btn.textContent = 'Enregistrement…';
+  api('apiEnregistrerPassage', data).then(function (r) {
+    btn.disabled = false;
+    majTypeSaisie();
+    if (!r.ok) { notifier(r.message, true); return; }
+    afficherResultatPassage(r);
+    seanceEnregistree();
+    competition.archers.forEach(function (a) { a.fleches = []; a.impacts = []; a.index = 0; a.validees = []; });
+    reinitialiserSaisie();
+    majCompetition();
+    chargerScores();
+    rafraichirProgression();
+    etat.mesFleches = null;
+    etat.historiquePassages = null;
+  });
+}
+
 /** Enregistre une ligne de score par participant. */
 function enregistrerCompetition() {
+  if (competition.passage) { enregistrerPassageLocal(); return; }
   sauverCarteCourante();
   const btn = document.getElementById('btnScore');
 

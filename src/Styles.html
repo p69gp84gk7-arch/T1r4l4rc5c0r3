@@ -929,7 +929,8 @@
   .recap-reglages .lignes { margin-top: 6px; font-size: 12.5px; color: var(--encre-doux); line-height: 1.5; }
   .recap-reglages .lignes strong { color: var(--encre); font-weight: 650; }
   .recap-reglages button { padding: 5px 11px; font-size: 12.5px; width: auto; }
-  .recap-reglages .boutons-recap { display: flex; gap: 6px; flex: 0 0 auto; }
+  .recap-reglages .titre { flex-wrap: wrap; }
+  .recap-reglages .boutons-recap { display: flex; gap: 6px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
   /* ---------- Plumes et flèches de progression ---------- */
   /* À obtenir : cercle en pointillés. Obtenue : pastille pleine, cerclée, avec un reflet. */
   .pastille-niveau {
@@ -1009,4 +1010,126 @@
     font-size: 14.5px; color: var(--encre); flex: 1;
   }
   .case-niveau input { width: 20px; height: 20px; margin: 0; }
+  /* ================================================================
+     Touches de couleur : dégradés légers, toujours tirés des couleurs
+     du thème (l'accent choisi dans le profil, l'or, le bleu du blason).
+     Les navigateurs anciens gardent simplement les couleurs unies.
+     ================================================================ */
+  body {
+    background: var(--fond);
+    background:
+      radial-gradient(900px 420px at 110% -5%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+      radial-gradient(700px 380px at -20% 30%, color-mix(in srgb, var(--or) 7%, transparent), transparent 70%),
+      var(--fond);
+  }
+  .carte {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 4%, var(--carte)) 0%, var(--carte) 42%);
+  }
+  .carte.compacte { background: var(--carte); }
+
+  /* Chiffres clés : une teinte par case (accent, or, bleu). */
+  .stat {
+    position: relative; overflow: hidden;
+    background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 13%, var(--carte)) 0%, var(--carte) 75%);
+    border-color: color-mix(in srgb, var(--accent) 18%, var(--trait));
+  }
+  .grille-3 > .stat:nth-child(3n+2), .grille > .stat:nth-child(2n) {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--or) 18%, var(--carte)) 0%, var(--carte) 75%);
+    border-color: color-mix(in srgb, var(--or) 24%, var(--trait));
+  }
+  .grille-3 > .stat:nth-child(3n) {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--z-bleu) 15%, var(--carte)) 0%, var(--carte) 75%);
+    border-color: color-mix(in srgb, var(--z-bleu) 22%, var(--trait));
+  }
+  .stat .valeur { color: color-mix(in srgb, var(--accent) 55%, var(--encre)); }
+  .grille-3 > .stat:nth-child(3n+2) .valeur, .grille > .stat:nth-child(2n) .valeur { color: color-mix(in srgb, var(--or) 60%, var(--encre)); }
+  .grille-3 > .stat:nth-child(3n) .valeur { color: color-mix(in srgb, var(--z-bleu) 60%, var(--encre)); }
+
+  /* Titres de section : un petit trait de couleur devant. */
+  .titre-section h2 { display: flex; align-items: center; gap: 8px; }
+  .titre-section h2::before {
+    content: ""; width: 4px; height: 1.05em; border-radius: 3px; flex: 0 0 auto;
+    background: linear-gradient(180deg, var(--accent), var(--or));
+  }
+
+  /* Initiales et noms. */
+  .pastille {
+    background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 16%, var(--carte)), color-mix(in srgb, var(--or) 22%, var(--carte)));
+    color: var(--accent-fort);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+  .ligne { transition: background-color .15s ease; }
+  .ligne:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .ligne.moi {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 80%);
+  }
+
+  /* Boutons. */
+  button.secondaire {
+    background: linear-gradient(135deg, var(--accent-clair) 0%, color-mix(in srgb, var(--accent) 16%, var(--carte)) 100%);
+  }
+  button.danger { background: linear-gradient(135deg, var(--rouge) 0%, color-mix(in srgb, var(--rouge) 75%, #000) 100%); }
+  button.danger-doux {
+    background: linear-gradient(135deg, var(--rouge-fond) 0%, color-mix(in srgb, var(--rouge) 14%, var(--carte)) 100%);
+  }
+  .segment button.actif {
+    background: linear-gradient(180deg, var(--carte) 0%, color-mix(in srgb, var(--accent) 8%, var(--carte)) 100%);
+  }
+  .criteres button.actif, .pilule.actif {
+    background: linear-gradient(135deg, var(--accent), var(--accent-fort));
+  }
+  .puce {
+    background: linear-gradient(135deg, var(--accent-clair), color-mix(in srgb, var(--accent) 18%, var(--carte)));
+  }
+  .puce.orange { background: linear-gradient(135deg, var(--orange-fond), color-mix(in srgb, var(--orange) 18%, var(--carte))); }
+  .puce.vert { background: linear-gradient(135deg, var(--vert-fond), color-mix(in srgb, var(--vert) 18%, var(--carte))); }
+
+  /* Alertes. */
+  .alerte.rouge { background: linear-gradient(135deg, var(--rouge-fond), color-mix(in srgb, var(--rouge) 10%, var(--carte))); }
+  .alerte.orange { background: linear-gradient(135deg, var(--orange-fond), color-mix(in srgb, var(--orange) 10%, var(--carte))); }
+
+  /* Cartes à thème. */
+  .carte-fleches {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--or) 14%, var(--carte)) 0%, var(--carte) 60%);
+    border-color: color-mix(in srgb, var(--or) 26%, var(--trait));
+  }
+  .recap-reglages {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 9%, var(--fond)), var(--fond) 70%);
+  }
+  .choix-fiche {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 7%, var(--fond)), color-mix(in srgb, var(--or) 6%, var(--fond)));
+  }
+
+  /* Onglet actif de la barre du bas : une pastille de couleur sous l'icône. */
+  @media (max-width: 899px) {
+    nav.onglets button { gap: 3px; padding-top: 8px; }
+    nav.onglets button svg {
+      width: 56px; height: 32px; padding: 3px 15px; border-radius: 16px;
+      transition: background-color .2s ease;
+    }
+    nav.onglets button.actif svg {
+      background: linear-gradient(135deg, var(--accent-clair), color-mix(in srgb, var(--accent) 20%, var(--carte)));
+    }
+  }
+
+  /* Passage : une flèche par archer. */
+  .niveaux-participants { margin-top: 12px; }
+  .ligne-niveau-archer {
+    display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--trait);
+  }
+  .ligne-niveau-archer:last-child { border-bottom: 0; }
+  .ligne-niveau-archer > span:not(.pastille-niveau) { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ligne-niveau-archer select { flex: 0 0 52%; padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+  .ligne-niveau-archer.tous span { color: var(--encre-doux); font-weight: 650; }
+  .ligne-niveau-archer .pastille-niveau { width: 16px; height: 16px; flex: 0 0 16px; }
+  .niveau-carte {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px;
+    padding: 10px 12px; border-radius: 14px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--or) 14%, var(--carte)), var(--carte));
+    border: 1px solid color-mix(in srgb, var(--or) 25%, var(--trait));
+  }
+  .niveau-carte > span:not(.pastille-niveau) { font-weight: 650; font-size: 14px; }
+  .niveau-carte select { flex: 1 1 160px; padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+  .niveau-carte .muet { flex: 1 0 100%; font-weight: 500 !important; font-size: 12.5px !important; }
+  .onglets-archers .pastille-niveau { width: 12px; height: 12px; margin-right: 5px; border-width: 1.5px; }
 </style>

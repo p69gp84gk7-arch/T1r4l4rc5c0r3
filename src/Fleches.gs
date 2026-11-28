@@ -421,30 +421,64 @@ function apiSupprimerPassage(jeton, id) {
 }
 
 /**
- * Clôture d'un passage de flèche suivi en direct : la partie de chaque inscrit
- * rejoint ses scores (« Entraînement flèche », moment « Passage de flèche »),
- * et chaque participant, inscrit ou non, reçoit une ligne de passage.
+ * Passage noté sur un seul téléphone, sans direct : même enregistrement que
+ * la clôture d'un passage en direct. `data` : réglages de la partie et
+ * `archers` [{ id, nom, libre, niveau, fleches, impacts }].
+ */
+function apiEnregistrerPassage(jeton, data) {
+  const ctx = contexte_(jeton);
+  if (!ctx.estEncadrant) return { ok: false, message: 'Le passage de flèche est réservé aux dirigeants.' };
+  const d = data || {};
+  const niveaux = {};
+  const cartes = {};
+  const participants = (d.archers || []).map(function (a) {
+    const id = a.libre ? 'LIBRE-' + String(a.id).replace(/^LIBRE-/, '') : String(a.id);
+    if (a.niveau) niveaux[id] = String(a.niveau).toUpperCase();
+    cartes[id] = { fleches: a.fleches || [], impacts: a.impacts || [] };
+    return { id: id, nom: String(a.nom || '').trim(), libre: !!a.libre };
+  }).filter(function (p) { return p.nom; });
+  if (!participants.length) return { ok: false, message: 'Ajoutez au moins un archer.' };
+  const reglages = Object.assign({}, d, { niveaux: Object.assign({}, d.niveaux || {}, niveaux) });
+  delete reglages.archers;
+  const r = enregistrerPassage_(ctx, {
+    reglages: reglages, participants: participants, cartes: cartes,
+    seance: d.seance || '', date: d.date || '',
+  });
+  if (r.ok) cloreBrouillon_(ctx, d.brouillonId);
+  return r;
+}
+
+/**
+ * Clôture d'un passage de flèche (en direct ou sur un seul téléphone) : la
+ * partie de chaque inscrit rejoint ses scores (« Entraînement flèche »), et
+ * chaque participant, inscrit ou non, reçoit une ligne de passage. Chaque
+ * archer passe le niveau qui lui est affecté (`reglages.niveaux`), à défaut
+ * celui du passage.
  */
 function enregistrerPassage_(ctx, c) {
   const r = c.reglages || {};
   const p = r.passage || {};
   const bareme = bareme_();
-  const niveau = niveauParCode_(p.code, bareme) || (p.code ? niveauDepuisLigne_([
-    p.code, p.type, p.niveau, p.arme, r.distance, r.blason, r.volees, r.parVolee, p.seuil, p.fois,
-  ]) : null);
-  if (!niveau) return { ok: false, message: 'Choisissez le niveau du passage.' };
+  const parDefaut = p.code || r.niveau || '';
+  const niveauDe = function (id) {
+    return niveauParCode_((r.niveaux || {})[id] || parDefaut, bareme);
+  };
+  if (!c.participants.some(function (part) { return niveauDe(part.id); })) {
+    return { ok: false, message: 'Choisissez la plume ou la flèche de chaque archer.' };
+  }
 
-  if (!ongletPresent_(SHEETS.PASSAGES) || headers_(SHEETS.PASSAGES).indexOf('Officiel') === -1) {
+  if (!ongletPresent_(SHEETS.PASSAGES) || headers_(SHEETS.PASSAGES).indexOf('Manuel') === -1) {
     creerOnglet_(SHEETS.PASSAGES, COL_PASSAGES);
   }
   // Un passage « entraînement » se note comme un vrai, mais ne valide rien.
   const officiel = p.officiel !== false;
   const date = r.date || c.date || isoDate_(now_());
-  const seance = c.seance || ('Passage ' + niveau.libelle.toLowerCase() + ' du ' + date);
+  const seance = c.seance || r.seance || ((officiel ? 'Passage de flèche du ' : 'Entraînement au passage du ') + date);
 
   const resultats = [];
   const echecs = [];
   c.participants.forEach(function (part) {
+    const niveau = niveauDe(part.id);
     const carte = c.cartes[part.id] || {};
     const fleches = [];
     const impacts = [];
@@ -454,14 +488,16 @@ function enregistrerPassage_(ctx, c) {
       impacts.push((carte.impacts || [])[i] || null);
     });
     if (!fleches.length) return;
+    if (!niveau) { echecs.push(part.nom + ' : niveau non choisi'); return; }
 
     let scoreId = '';
     let score = fleches.reduce(function (t, v) { return t + Number(v || 0); }, 0);
     if (!part.libre) {
       const e = enregistrerScore_(ctx, {
         adherentId: part.id, fleches: fleches, impacts: impacts, date: date, seance: seance,
-        contexte: officiel ? CONTEXTE_PASSAGE : 'Entraînement', discipline: r.discipline, distance: r.distance, blason: r.blason,
-        volees: r.volees, parVolee: r.parVolee, lieu: r.lieu, niveau: niveau.code,
+        contexte: officiel ? CONTEXTE_PASSAGE : 'Entraînement', discipline: r.discipline || 'Entraînement flèche',
+        distance: niveau.distance, blason: niveau.blason, volees: niveau.volees, parVolee: niveau.parVolee,
+        lieu: r.lieu, niveau: niveau.code,
       });
       if (!e.ok) { echecs.push(part.nom + ' : ' + e.message); return; }
       scoreId = e.id;
@@ -475,8 +511,8 @@ function enregistrerPassage_(ctx, c) {
       'Niveau': niveau.libelle,
       'AdhérentID': part.libre ? '' : part.id,
       'Archer': part.nom,
-      'Distance': toNumber_(r.distance),
-      'Blason': r.blason || '',
+      'Distance': niveau.distance,
+      'Blason': niveau.blason,
       'Nb flèches': fleches.length,
       'Score': score,
       'Score à réaliser': niveau.seuil,
@@ -492,17 +528,24 @@ function enregistrerPassage_(ctx, c) {
       nbFleches: fleches.length, moyenne: Math.round((score / fleches.length) * 100) / 100,
       reussi: reussi, manque: Math.max(0, niveau.seuil - score),
       incomplet: fleches.length < niveau.requis,
+      niveau: { code: niveau.code, type: niveau.type, niveau: niveau.niveau, libelle: niveau.libelle,
+        seuil: niveau.seuil, requis: niveau.requis, fois: niveau.fois },
     });
   });
 
   if (!resultats.length) {
     return { ok: false, message: 'Aucun passage enregistré. ' + echecs.join(' ') };
   }
-  resultats.sort(function (a, b) { return b.score - a.score; });
-  log_('passage_enregistre', { niveau: niveau.code, archers: resultats.length }, ctx.id);
+  // Rangés par niveau (ordre du barème), puis par score.
+  const ordre = bareme.map(function (n) { return n.code; });
+  resultats.sort(function (a, b) {
+    return (ordre.indexOf(a.niveau.code) - ordre.indexOf(b.niveau.code)) || (b.score - a.score);
+  });
+  log_('passage_enregistre', { archers: resultats.length, officiel: officiel }, ctx.id);
   const reussis = resultats.filter(function (x) { return x.reussi; }).length;
   return {
-    ok: true, passage: true, officiel: officiel, niveau: niveau, classement: resultats, echecs: echecs,
+    ok: true, passage: true, officiel: officiel, classement: resultats, echecs: echecs,
+    niveau: resultats[0].niveau,
     niveauxClub: niveauxClub_(),
     message: (officiel ? '' : 'Passage d’entraînement : ') + reussis + (officiel ? ' réussite' : ' score atteint') +
       (reussis > 1 ? 's' : '') + ' sur ' + resultats.length + ' archer' + (resultats.length > 1 ? 's' : '') + '.',

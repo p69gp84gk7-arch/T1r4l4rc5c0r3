@@ -353,14 +353,15 @@ valent pour la blanche, la noire et la bleue).
   si le score est atteint, l'app félicite l'archer et l'invite à demander un passage.
   **Elle ne valide rien.**
 - **Passage de flèche** (dirigeants et admin) : *Score ▸ 🏹 Passage de flèche*. On coche
-  les inscrits, on peut **ajouter un débutant sans compte** par son nom, on choisit le
-  niveau, puis **Officiel** (il valide le niveau) ou **Entraînement** (passage blanc, noté
-  de la même façon, qui ne valide rien). Le passage part **en direct** comme une mini-compétition : les inscrits peuvent
-  noter leurs flèches sur leur téléphone. À la fin, chacun voit *Réussi* ou ce qu'il lui
-  manque ; la partie d'un inscrit rejoint ses scores (moment « Passage de flèche »).
-- **Accueil ▸ Mes plumes et flèches** : pastilles pleines pour les niveaux obtenus, le
-  prochain à viser, son meilleur entraînement, et un bouton *M'entraîner*. Les plumes ne
-  s'affichent qu'aux U11/U13 ou à qui en a déjà passé.
+  les inscrits (un seul suffit), on peut **ajouter un débutant sans compte** par son nom,
+  et on choisit **la flèche de chaque archer** dans un menu (« Pour tous » d'un coup, puis
+  au cas par cas) : une blanche, une rouge et une plume peuvent se passer en même temps.
+  Sur le carton, chaque onglet d'archer prend la distance, le blason et le format de SA
+  flèche, et un menu permet de la changer. **Officiel** valide le niveau ; **Entraînement**
+  (passage blanc) ne valide rien. Le passage se note **sur ce seul téléphone** ; le bouton
+  **📡 Direct** est facultatif (les inscrits notent alors aussi depuis leur téléphone). À la
+  fin, chacun voit *Réussi* ou ce qu'il lui manque ; la partie d'un inscrit rejoint ses
+  scores.
 - **Progression ▸ Flèches** : pour chacun, ses plumes et flèches (obtenues, tentées,
   meilleur entraînement, bouton *S'entraîner*). Pour les dirigeants, en dessous, les
   **passages du club** : par personne, inscrite ou non, les niveaux obtenus ; la liste des
@@ -375,8 +376,8 @@ valent pour la blanche, la noire et la bleue).
 - **Pastilles à côté des noms** (entête, classement, liste et fiche des inscrits) : la
   plus haute plume et la plus haute flèche obtenues lors d'un passage officiel. Pleine =
   obtenue ; en pointillés = à obtenir.
-- **Barème des flèches** (dirigeants, Progression ▸ Flèches ▸ ⚙️ Barème) : chaque ligne se modifie (distance, blason, volées,
-  flèches, score, nombre de fois), se masque ou se supprime ; on peut ajouter un niveau ou
+- **Barème des flèches** (dirigeants, Progression ▸ Flèches ▸ ⚙️ Barème) : chaque ligne se modifie par des menus
+  déroulants (distance, blason, volées, flèches, score, nombre de fois), se masque ou se supprime ; on peut ajouter un niveau ou
   **rétablir le barème FFTA**. Une ligne « Arc à poulies » remplace la ligne générale pour
   ces archers. Le barème du club vit dans l'onglet `Barème flèches`, créé au premier
   enregistrement.
@@ -385,7 +386,9 @@ valent pour la blanche, la noire et la bleue).
 
 En tête du formulaire : le **type de fiche** (une partie, mini-compétition, passage de
 flèche — officiel ou entraînement) et la **saisie des flèches** (sur la cible, au clavier,
-score global) ; les réglages viennent ensuite. Les listes déroulantes coupent proprement
+score global) ; les réglages viennent ensuite. L'interface est colorée par touches légères :
+dégradés tirés de la couleur du thème sur les boutons, les chiffres clés (une teinte par
+case), les initiales, les titres de section et l'onglet actif de la barre du bas. Les listes déroulantes coupent proprement
 un texte trop long au lieu de déborder sur le champ voisin. Les courbes des graphiques
 sont lissées (sans jamais dépasser les vraies valeurs) et remplies d'un dégradé.
 

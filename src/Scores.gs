@@ -689,13 +689,15 @@ function apiValiderVoleeCompetition(jeton, id, op) {
     }
     const v = Math.floor(toNumber_(op && op.volee));
     const par = Math.floor(toNumber_(op && op.parVolee));
-    const parAttendu = Math.floor(toNumber_(c.reglages.parVolee));
-    const volees = Math.floor(toNumber_(c.reglages.volees));
+    // Passage de flèche : chaque archer tire au format de SON niveau.
+    const format = formatCarte_(c, cible);
+    const parAttendu = Math.floor(toNumber_(format.parVolee));
+    const volees = Math.floor(toNumber_(format.volees));
     if (!(par > 0) || v < 0 || (volees > 0 && v >= volees)) {
       return { ok: false, message: 'Volée invalide.', competition: c };
     }
     if ((parAttendu > 0 && par !== parAttendu) ||
-        (c.reglages.blason && op.blason && String(op.blason) !== String(c.reglages.blason))) {
+        (format.blason && op.blason && String(op.blason) !== String(format.blason))) {
       return { ok: false, message: 'Les réglages de la partie ont changé : refaites la volée ' + (v + 1) + '.',
         competition: c };
     }
@@ -736,6 +738,21 @@ function apiValiderVoleeCompetition(jeton, id, op) {
   } finally {
     verrou.releaseLock();
   }
+}
+
+/**
+ * Format d'une carte : celui de la compétition, ou, pour un passage de flèche,
+ * celui du niveau affecté à l'archer (une blanche à 10 m et une jaune à 30 m
+ * se notent dans le même passage).
+ */
+function formatCarte_(c, adherentId) {
+  const r = c.reglages || {};
+  if (r.passage) {
+    const code = (r.niveaux || {})[adherentId] || r.passage.code;
+    const n = code ? niveauParCode_(code) : null;
+    if (n) return { volees: n.volees, parVolee: n.parVolee, blason: n.blason, distance: n.distance };
+  }
+  return { volees: r.volees, parVolee: r.parVolee, blason: r.blason, distance: r.distance };
 }
 
 /** Seuls le créateur de la compétition et l'encadrement la pilotent. */
