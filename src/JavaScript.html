@@ -341,6 +341,7 @@ function appliquerDemarrage(d, depuisCache) {
     etat.saisitPourAutres = d.saisitPourAutres === undefined ? d.estEncadrant : d.saisitPourAutres;
     if (d.theme) { etat.theme = d.theme; appliquerTheme(d.theme); }
     etat.progression = d.progression;
+    appliquerTeintePerso(d.progression && d.progression.moyenneFleche);
     etat.saison = d.saison;
     etat.identifiant = d.identifiant;
     etat.motDePasseParDefaut = d.motDePasseParDefaut;
@@ -522,13 +523,10 @@ function rendreAccueil(d) {
 
   if (d.derniersScores && d.derniersScores.length) {
     html += '<div class="titre-section"><h2>Derniers scores du club</h2></div>';
-    html += '<div class="carte">' + d.derniersScores.map(function (s) {
-      return '<div class="ligne" style="cursor:default">' +
-        '<div class="infos"><div class="nom">' + esc(s.archer) + '</div>' +
-        '<div class="detail">' + dateFr(s.date) + ' · ' + esc(s.discipline) +
-        (s.distance ? ' ' + s.distance + 'm' : '') + '</div></div>' +
-        '<span class="puce">' + s.score + '/' + s.max + '</span></div>';
-    }).join('') + '</div>';
+    html += '<div class="carte liste-parties">' + listeParties(d.derniersScores, {
+      club: true, grouper: true,
+      clic: function (s) { return 'ouvrirPartie(\'' + s.id + '\')'; },
+    }) + '</div>';
   }
 
   document.getElementById('accueilContenu').innerHTML = html;
@@ -4739,18 +4737,102 @@ function afficherScores(r, club) {
       return;
     }
     etat.scores = r.scores;
-    el.innerHTML = r.scores.map(function (s) {
-      return '<div class="ligne" onclick="ouvrirPartie(\'' + s.id + '\')">' +
-        '<div class="infos"><div class="nom">' +
-        (r.club ? esc(s.archer) + ' — ' : '') + esc(s.seance || s.discipline) +
-        (s.distance ? ' · ' + s.distance + ' m' : '') + '</div>' +
-        '<div class="detail">' + dateFr(s.date) + ' · ' + esc(s.contexte) +
-        (s.blason ? ' · ' + esc(s.blason) : '') +
-        (s.volees ? ' · ' + s.volees + '×' + s.parVolee : '') + '</div></div>' +
-        '<div style="text-align:right"><div style="font-weight:700">' + s.score + '</div>' +
-        '<div class="muet" style="font-size:11.5px">' + s.moyenne + ' pts/fl.</div></div></div>';
-    }).join('');
+    el.innerHTML = listeParties(r.scores, {
+      club: r.club, grouper: r.club,
+      clic: function (s) { return 'ouvrirPartie(\'' + s.id + '\')'; },
+    });
   }
+}
+
+/* ---------- Couleurs des scores et listes de parties ---------- */
+
+/**
+ * Couleur d'une moyenne par flèche : celle de la zone du blason visée en
+ * moyenne (blanc 1-2, noir 3-4, bleu 5-6, rouge 7-8, or 9-10), avec un fondu
+ * d'une zone à l'autre — 8,5 de moyenne est entre le rouge et l'or.
+ */
+const ZONES_TEINTE = [
+  [1.5, 'var(--z-blanc)'], [3.5, 'var(--z-noir)'], [5.5, 'var(--z-bleu)'],
+  [7.5, 'var(--z-rouge)'], [9.5, 'var(--z-or)'],
+];
+function teinteMoyenne(m) {
+  const v = Number(m);
+  if (!isFinite(v) || v <= 0) return 'var(--accent)';
+  if (v <= ZONES_TEINTE[0][0]) return ZONES_TEINTE[0][1];
+  for (let i = 1; i < ZONES_TEINTE.length; i++) {
+    if (v <= ZONES_TEINTE[i][0]) {
+      const a = ZONES_TEINTE[i - 1];
+      const b = ZONES_TEINTE[i];
+      const part = Math.round(((v - a[0]) / (b[0] - a[0])) * 100);
+      return 'color-mix(in srgb, ' + b[1] + ' ' + part + '%, ' + a[1] + ')';
+    }
+  }
+  return ZONES_TEINTE[ZONES_TEINTE.length - 1][1];
+}
+
+/** Les encadrements prennent la couleur de la moyenne de l'archer connecté. */
+function appliquerTeintePerso(moyenne) {
+  if (!moyenne) return;
+  document.documentElement.style.setProperty('--perso', teinteMoyenne(moyenne));
+}
+
+/**
+ * Liste de parties. `o` : { club (nom de l'archer en tête), grouper (réunir
+ * les archers d'une même séance), clic(s) (action au toucher) }.
+ * Une mini-compétition ou un passage — même date, même nom de séance,
+ * plusieurs archers — tient dans un seul encadrement, archers classés.
+ */
+function listeParties(scores, o) {
+  o = o || {};
+  const clic = function (s) { return o.clic ? ' onclick="' + o.clic(s) + '"' : ' style="cursor:default"'; };
+  const scoreHtml = function (s) {
+    return '<div class="score-partie"><strong>' + s.score + '</strong>' +
+      (s.max ? '<span class="sur">/' + s.max + '</span>' : '') +
+      '<span class="moy">' + s.moyenne + ' pts/fl.</span></div>';
+  };
+  const ligne = function (s) {
+    return '<div class="ligne partie" style="--t:' + teinteMoyenne(s.moyenne) + '"' + clic(s) + '>' +
+      '<div class="infos"><div class="nom">' +
+      (s.meilleure ? '<svg class="etoile" viewBox="0 0 24 24"><use href="#ico-etoile"/></svg>' : '') +
+      // Club : l'archer en titre, la séance dessous ; seul : la séance en titre.
+      (o.club ? esc(s.archer) + badgesNiveaux(s.adherentId)
+        : esc(s.seance || s.discipline) + (s.distance ? ' · ' + s.distance + ' m' : '')) + '</div>' +
+      '<div class="detail">' + dateFr(s.date) +
+      (o.club ? ' · ' + esc(s.seance || s.discipline) + (s.distance ? ' · ' + s.distance + ' m' : '') : '') +
+      (s.lieu && o.lieu ? ' · ' + esc(s.lieu) : '') +
+      (s.contexte ? ' · ' + esc(s.contexte) : '') + (s.blason ? ' · ' + esc(s.blason) : '') +
+      (s.volees ? ' · ' + s.volees + '×' + s.parVolee : '') + '</div></div>' + scoreHtml(s) + '</div>';
+  };
+
+  // Regroupement par séance (même jour, même nom, plusieurs archers).
+  const blocs = [];
+  const index = {};
+  scores.forEach(function (s) {
+    const cle = o.grouper && s.seance ? s.date + '|' + s.seance : null;
+    if (cle && index[cle] !== undefined) { blocs[index[cle]].push(s); return; }
+    if (cle) index[cle] = blocs.length;
+    blocs.push([s]);
+  });
+
+  return blocs.map(function (b) {
+    const archers = b.map(function (s) { return s.archer; }).filter(function (x, i, t) { return t.indexOf(x) === i; });
+    if (b.length < 2 || archers.length < 2) return b.map(ligne).join('');
+    const tries = b.slice().sort(function (x, y) { return (y.moyenne - x.moyenne) || (y.score - x.score); });
+    const moyenne = b.reduce(function (t, s) { return t + Number(s.moyenne || 0); }, 0) / b.length;
+    const s0 = b[0];
+    return '<div class="groupe-seance" style="--t:' + teinteMoyenne(moyenne) + '">' +
+      '<div class="groupe-entete"><div class="infos"><div class="nom">' + esc(s0.seance) + '</div>' +
+      '<div class="detail">' + dateFr(s0.date) + (s0.contexte ? ' · ' + esc(s0.contexte) : '') +
+      ' · ' + archers.length + ' archers</div></div>' +
+      '<span class="puce">🏆 ' + esc(tries[0].archer) + '</span></div>' +
+      tries.map(function (s, i) {
+        return '<div class="ligne partie compacte" style="--t:' + teinteMoyenne(s.moyenne) + '"' + clic(s) + '>' +
+          '<span class="rang' + (i < 3 ? ' r' + (i + 1) : '') + '">' + (i + 1) + '</span>' +
+          '<div class="infos"><div class="nom">' + esc(s.archer) + badgesNiveaux(s.adherentId) + '</div>' +
+          '<div class="detail">' + (s.distance ? s.distance + ' m' : esc(s.discipline || '')) +
+          (s.blason ? ' · ' + esc(s.blason) : '') + '</div></div>' + scoreHtml(s) + '</div>';
+      }).join('') + '</div>';
+  }).join('');
 }
 
 /** Détail d'une partie, ouvert depuis la liste des scores. */
@@ -4783,11 +4865,12 @@ function detailSeance(r, contexte) {
   etat.seanceDetail = r;
   etat.seanceContexte = contexte || 'inline';
 
-  let html = '<h2>' + esc(p.seance || p.discipline) + '</h2>' +
-    '<p class="muet">' + dateFr(p.date) + ' · ' + esc(p.contexte) +
+  let html = '<div class="entete-partie" style="--t:' + teinteMoyenne(p.moyenne) + '">' +
+    '<h2>' + esc(p.seance || p.discipline) + '</h2>' +
+    '<p class="muet">' + (p.archer ? esc(p.archer) + ' · ' : '') + dateFr(p.date) + ' · ' + esc(p.contexte) +
     (p.distance ? ' · ' + p.distance + ' m' : '') +
     (p.blason ? ' · blason ' + esc(p.blason) : '') +
-    (p.lieu ? ' · ' + esc(p.lieu) : '') + '</p>';
+    (p.lieu ? ' · ' + esc(p.lieu) : '') + '</p></div>';
 
   html += '<div class="grille-3">' +
     stat(p.score + '/' + p.max, 'Score') +
@@ -5171,6 +5254,7 @@ function chargerProgression(cible) {
     etat.progressionArcher = choix;
     etat.progressionNom = r.archer;
     etat.progression = r.progression;
+    if (choix === etat.moi.id) appliquerTeintePerso(r.progression && r.progression.moyenneFleche);
     rendreProgression(r.progression);
   });
 }
@@ -5257,22 +5341,13 @@ function rendreVueEnsemble(p) {
   }
   if ((p.seances || []).length) {
     html += '<div class="titre-section"><h2>' + (club ? 'Parties du club' : 'Mes parties') + '</h2>' +
-      '<span class="muet">' + p.seances.length + ' enregistrée(s)</span></div><div class="carte">' +
-      p.seances.map(function (s) {
-        return '<div class="ligne" onclick="voirStatsPartie(\'' + s.id + '\'' +
-          (s.adherentId ? ', \'' + s.adherentId + '\'' : '') + ')">' +
-          '<div class="infos"><div class="nom">' +
-          (s.meilleure
-            ? '<svg class="etoile" viewBox="0 0 24 24"><use href="#ico-etoile"/></svg>' : '') +
-          (club ? esc(s.archer) + ' — ' : '') + esc(s.seance || s.discipline) +
-          (s.distance ? ' · ' + s.distance + ' m' : '') + '</div>' +
-          '<div class="detail">' + dateFr(s.date) +
-          (s.lieu ? ' · ' + esc(s.lieu) : '') + ' · ' + esc(s.contexte) +
-          (s.centrage !== null && s.centrage !== undefined ? ' · centrage ' + s.centrage + ' %' : '') +
-          '</div></div>' +
-          '<div style="text-align:right"><div style="font-weight:700">' + s.score + '</div>' +
-          '<div class="muet" style="font-size:11.5px">' + s.moyenne + ' pts/fl.</div></div></div>';
-      }).join('') + '</div>';
+      '<span class="muet">' + p.seances.length + ' enregistrée(s)</span></div><div class="carte liste-parties">' +
+      listeParties(p.seances, {
+        club: club, grouper: club, lieu: true,
+        clic: function (s) {
+          return 'voirStatsPartie(\'' + s.id + '\'' + (s.adherentId ? ', \'' + s.adherentId + '\'' : '') + ')';
+        },
+      }) + '</div>';
   }
 
   zone.innerHTML = html + (p.disciplines || []).map(function (d) {
@@ -8223,8 +8298,8 @@ function afficherClassement() {
     const v = critere.lire(l);
     if (v !== precedent) { rang = i + 1; precedent = v; }       // ex æquo : même rang
     const ouvert = c.ouvert === l.id;
-    return '<div class="ligne' + (l.moi ? ' moi' : '') + (ouvert ? ' deplie' : '') +
-      '" onclick="deplierArcherClassement(\'' + l.id + '\')">' +
+    return '<div class="ligne partie' + (l.moi ? ' moi' : '') + (ouvert ? ' deplie' : '') +
+      '" style="--t:' + teinteMoyenne(l.moyenneBrute || l.moyenne) + '" onclick="deplierArcherClassement(\'' + l.id + '\')">' +
       '<span class="rang' + (rang <= 3 ? ' r' + rang : '') + '">' + rang + '</span>' +
       '<div class="infos"><div class="nom">' + esc(l.nom) + badgesNiveaux(l.id) +
       (l.moi ? ' <span class="puce">vous</span>' : '') + '</div>' +

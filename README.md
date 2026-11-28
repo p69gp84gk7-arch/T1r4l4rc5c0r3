@@ -392,6 +392,20 @@ case), les initiales, les titres de section et l'onglet actif de la barre du bas
 un texte trop long au lieu de déborder sur le champ voisin. Les courbes des graphiques
 sont lissées (sans jamais dépasser les vraies valeurs) et remplies d'un dégradé.
 
+### Couleurs des scores
+
+Chaque partie, dans toutes les listes (dernières parties, parties du club, mes parties,
+derniers scores de l'accueil, classement), prend **la couleur de sa moyenne par flèche** :
+celle de la zone du blason visée — or 9-10, rouge 7-8, bleu 5-6, noir 3-4, blanc 1-2 —
+avec un fondu d'une zone à l'autre (8,5 est entre le rouge et l'or). Un liseré à gauche,
+un dégradé et la pastille « pts/fl. » portent cette couleur ; le détail d'une partie
+s'ouvre sur un en-tête de la même teinte. Les encadrements de l'application prennent la
+couleur de **la moyenne de l'archer connecté**.
+
+Les archers d'**une même séance** (même jour, même nom de séance : mini-compétition,
+passage, séance du club) sont réunis dans **un seul encadrement**, classés, avec le
+meilleur en tête.
+
 ### Calendrier
 
 Onglet **Calendrier** : les séances du club — **lundi et samedi** par défaut,

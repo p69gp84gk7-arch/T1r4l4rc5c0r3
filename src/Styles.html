@@ -17,6 +17,9 @@
     --vert: #2c6b4a;
     --vert-fond: #e6f1ea;
     --rayon: 18px;
+    /* Teinte personnelle : couleur de la moyenne de l'archer connecté
+       (posée par l'application), l'accent du thème en attendant. */
+    --perso: var(--accent);
     --ombre: 0 1px 2px rgba(16, 32, 27, .05), 0 10px 28px rgba(16, 32, 27, .06);
     /* Marges d'écran du téléphone. Dans le cadre, env() vaut toujours zéro :
        la page d'accueil mesure les vraies valeurs et les transmet ici. */
@@ -1023,7 +1026,8 @@
       var(--fond);
   }
   .carte {
-    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 4%, var(--carte)) 0%, var(--carte) 42%);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--perso) 11%, var(--carte)) 0%, var(--carte) 48%);
+    border-color: color-mix(in srgb, var(--perso) 16%, var(--trait));
   }
   .carte.compacte { background: var(--carte); }
 
@@ -1132,4 +1136,70 @@
   .niveau-carte select { flex: 1 1 160px; padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
   .niveau-carte .muet { flex: 1 0 100%; font-weight: 500 !important; font-size: 12.5px !important; }
   .onglets-archers .pastille-niveau { width: 12px; height: 12px; margin-right: 5px; border-width: 1.5px; }
+  /* ================================================================
+     Parties en couleur : chaque partie prend la couleur de sa moyenne
+     (zone du blason visée), --t posé sur la ligne par l'application.
+     ================================================================ */
+  .liste-parties, #listeScores { padding: 8px; }
+  .ligne.partie {
+    position: relative; margin: 0 0 7px; padding: 11px 12px 11px 15px; border: 0;
+    border-radius: 14px; overflow: hidden;
+    background: linear-gradient(100deg, color-mix(in srgb, var(--t) 24%, var(--carte)) 0%,
+      color-mix(in srgb, var(--t) 7%, var(--carte)) 55%, var(--carte) 100%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 22%, transparent);
+  }
+  .ligne.partie:last-child { margin-bottom: 0; }
+  .ligne.partie::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+    background: linear-gradient(180deg, var(--t), color-mix(in srgb, var(--t) 55%, transparent));
+  }
+  .ligne.partie:active { filter: brightness(.97); }
+  .score-partie {
+    text-align: right; flex: 0 0 auto; display: grid; justify-items: end; line-height: 1.15;
+  }
+  .score-partie strong { font-size: 18px; letter-spacing: -.02em; }
+  .score-partie .sur { font-size: 11px; color: var(--encre-doux); }
+  .score-partie .moy {
+    margin-top: 3px; font-size: 11px; font-weight: 650; padding: 2px 7px; border-radius: 999px;
+    background: color-mix(in srgb, var(--t) 22%, var(--carte));
+    color: color-mix(in srgb, var(--t) 45%, var(--encre));
+  }
+  .score-partie strong + .sur { margin-top: -2px; }
+
+  /* Une séance à plusieurs (mini-compétition, passage) : un seul encadrement. */
+  .groupe-seance {
+    margin: 0 0 9px; padding: 10px; border-radius: 16px;
+    background: linear-gradient(150deg, color-mix(in srgb, var(--t) 18%, var(--carte)) 0%, var(--carte) 70%);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--t) 35%, transparent), 0 6px 18px -12px var(--t);
+  }
+  .groupe-seance:last-child { margin-bottom: 0; }
+  .groupe-entete { display: flex; align-items: center; gap: 10px; padding: 2px 4px 9px; }
+  .groupe-entete .infos { flex: 1; min-width: 0; }
+  .groupe-entete .nom { font-weight: 700; }
+  .groupe-entete .detail { font-size: 12.5px; color: var(--encre-doux); }
+  .groupe-seance .ligne.partie { margin-bottom: 5px; padding-top: 8px; padding-bottom: 8px; background:
+    linear-gradient(100deg, color-mix(in srgb, var(--t) 20%, var(--carte)) 0%, var(--carte) 85%); }
+  .groupe-seance .ligne.partie:last-child { margin-bottom: 0; }
+  .ligne.partie .rang { flex: 0 0 32px; width: 32px; height: 32px; box-shadow: 0 2px 6px -3px rgba(0,0,0,.3); }
+
+  /* Classement : la ligne de l'archer connecté reste repérable. */
+  .ligne.partie.moi { margin: 0 0 7px; padding-left: 15px; padding-right: 12px;
+    box-shadow: inset 0 0 0 2px var(--accent); }
+  .ligne.partie.deplie { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+  /* En-tête du détail d'une partie. */
+  .entete-partie {
+    margin: -4px -4px 14px; padding: 14px 14px 10px 18px; border-radius: 16px; position: relative; overflow: hidden;
+    background: linear-gradient(120deg, color-mix(in srgb, var(--t) 28%, var(--carte)) 0%, var(--carte) 80%);
+  }
+  .entete-partie::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--t);
+  }
+  .entete-partie p { margin: 4px 0 0; }
+
+  /* Finitions : ombres plus douces, modale arrondie, titres un peu plus présents. */
+  .carte { box-shadow: 0 1px 2px rgba(16, 32, 27, .04), 0 12px 30px -14px color-mix(in srgb, var(--perso) 45%, rgba(16, 32, 27, .25)); }
+  .titre-section h2 { font-size: 17.5px; }
+  @media (max-width: 899px) { .modale .contenu { border-radius: 26px 26px 0 0; } }
+  .stat { box-shadow: 0 8px 20px -16px rgba(0, 0, 0, .35); }
 </style>

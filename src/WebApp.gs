@@ -135,7 +135,7 @@ function apiDemarrage(jeton) {
   };
 
   if (ctx.estEncadrant) donnees.stats = calculerStatsClub_();
-  if (ctx.voitScores) donnees.derniersScores = derniersScoresClub_(8);
+  if (ctx.voitScores) donnees.derniersScores = derniersScoresClub_(14);
 
   // Tout ce que l'écran d'accueil demandait en trois appels supplémentaires
   // arrive ici d'un coup : un aller-retour Apps Script coûte une à deux secondes.
