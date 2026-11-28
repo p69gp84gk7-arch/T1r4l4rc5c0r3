@@ -392,6 +392,24 @@ case), les initiales, les titres de section et l'onglet actif de la barre du bas
 un texte trop long au lieu de déborder sur le champ voisin. Les courbes des graphiques
 sont lissées (sans jamais dépasser les vraies valeurs) et remplies d'un dégradé.
 
+### Chiffres clés et graphiques
+
+**En bref** (accueil ▸ *Mon tir* et onglet *Statistiques*) : neuf cases sur toute la
+carrière — victoires en mini-compétition, meilleure partie, meilleure volée, niveau
+général et rang au club, flèches tirées et parties, flèches dans le 10, forme du mois
+(moyenne des 30 derniers jours face à avant), parties en 30 jours, plus haute plume ou
+flèche obtenue.
+
+Les graphiques prennent toute la largeur de leur carte. Chacun propose plusieurs
+lectures : pastilles **Moy./flèche · Score · Score %** sur l'évolution et les courbes par
+discipline ; menu dans la pastille pour la moyenne par flèche (ou le score de la partie,
+de la volée), la moyenne cumulée (ou le score cumulé), le score de volée (en points ou en
+%), et **Au fil des volées** (moyenne par flèche, score moyen de la volée, meilleure
+volée, % de jaunes, % de 10).
+
+Dans **Comparer**, une colonne **Écart** donne la différence entre les deux archers (ou
+les deux parties) pour chaque mesure, en vert quand le premier fait mieux, en rouge sinon.
+
 ### Couleurs des scores
 
 Chaque partie, dans toutes les listes (dernières parties, parties du club, mes parties,

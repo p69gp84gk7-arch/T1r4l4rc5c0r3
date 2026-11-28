@@ -299,9 +299,11 @@ function analysePartie_(s, volees) {
 function analyseParties_(scores) {
   const numeros = [];
   const cumuler = function (table, i, valeur) {
-    table[i] = table[i] || { points: 0, n: 0 };
+    table[i] = table[i] || { points: 0, n: 0, volees: 0, jaunes: 0, dix: 0, meilleure: null };
     table[i].points += valeur;
     table[i].n++;
+    if (valeur >= 9) table[i].jaunes++;
+    if (valeur === 10) table[i].dix++;
   };
   let meilleureVolee = null;
   const lignes = scores.map(function (s) {
@@ -310,6 +312,11 @@ function analyseParties_(scores) {
       v.fleches.forEach(function (f) {
         cumuler(numeros, iv, f === 'M' ? 0 : Number(f));
       });
+      // Par numéro de volée : nombre de volées et meilleure volée.
+      if (numeros[iv]) {
+        numeros[iv].volees++;
+        if (numeros[iv].meilleure === null || v.total > numeros[iv].meilleure) numeros[iv].meilleure = v.total;
+      }
       if (!meilleureVolee || v.total / (v.max || 1) > meilleureVolee.total / (meilleureVolee.max || 1)) {
         meilleureVolee = { numero: v.numero, total: v.total, max: v.max, date: s.date, id: s.id };
       }
@@ -319,7 +326,16 @@ function analyseParties_(scores) {
   const serie = function (table) {
     const out = [];
     for (let i = 0; i < table.length; i++) {
-      if (table[i]) out.push({ numero: i + 1, moyenne: arrondi_(table[i].points / table[i].n), n: table[i].n });
+      const t = table[i];
+      if (t) {
+        out.push({
+          numero: i + 1, moyenne: arrondi_(t.points / t.n), n: t.n,
+          score: t.volees ? arrondi_(t.points / t.volees, 1) : null,
+          meilleure: t.meilleure,
+          jaunes: arrondi_((100 * t.jaunes) / t.n, 1),
+          dix: arrondi_((100 * t.dix) / t.n, 1),
+        });
+      }
     }
     return out;
   };
@@ -347,6 +363,7 @@ function apiStatistiques(jeton, adherentId, options) {
   const stats = statistiquesArcher_(cible, options);
   const a = trouverAdherentParId_(cible);
   stats.archer = a ? a['Prénom'] + ' ' + a['Nom'] : '';
+  stats.rapide = donneesRapides_(cible);
   stats.ok = true;
   return stats;
 }
@@ -490,3 +507,65 @@ function apiComparaison(jeton, idA, idB, options, optionsB) {
   const duels = String(idA) !== String(idB) ? duelsCompetitions_(idA, idB) : [];
   return { ok: true, a: a, b: b, memeSelection: memeSelection, duels: duels };
 }
+
+/**
+ * Chiffres clés de toute la carrière d'un archer, pour l'analyse : mini-
+ * compétitions, meilleures partie et volée, niveau général et rang, flèches,
+ * parties, 10, tendance du mois, plus haut niveau de progression.
+ */
+function donneesRapides_(id) {
+  const tout = statistiquesArcher_(id, {});
+  const an = tout.analyse || {};
+  const bilan = bilansCompetitions_('')[id] || null;
+  let niveau = null;
+  try {
+    const cl = memoCalcul_('classement|{}', [SHEETS.SCORES, SHEETS.ADHERENTS, SHEETS.PARAMETRES, SHEETS.PASSAGES],
+      function () { return calculerClassementClub_({}); });
+    const tries = (cl.archers || []).filter(function (l) { return l.indice !== null && l.indice !== undefined; })
+      .sort(function (x, y) { return y.indice - x.indice; });
+    const ici = tries.filter(function (l) { return l.id === String(id); })[0];
+    if (ici) {
+      niveau = { points: ici.indice, rang: tries.filter(function (l) { return l.indice > ici.indice; }).length + 1,
+        sur: tries.length };
+    }
+  } catch (e) { niveau = null; }
+
+  const scores = readTable_(SHEETS.SCORES).map(serialiserScore_)
+    .filter(function (s) { return s.adherentId === String(id) && s.nbFleches; });
+  const dix = scores.reduce(function (t, s) { return t + (s.dix || 0); }, 0);
+  const limite = isoDate_(new Date(now_().getTime() - 30 * 86400000));
+  const moyenne = function (liste) {
+    const f = liste.reduce(function (t, s) { return t + s.nbFleches; }, 0);
+    return f ? liste.reduce(function (t, s) { return t + s.score; }, 0) / f : null;
+  };
+  const recentes = scores.filter(function (s) { return s.date >= limite; });
+  const anciennes = scores.filter(function (s) { return s.date < limite; });
+  const mRec = moyenne(recentes);
+  const mAnc = moyenne(anciennes);
+
+  let plusHaut = null;
+  if (typeof niveauxClub_ === 'function') {
+    const codes = niveauxClub_()[id] || [];
+    const bareme = bareme_();
+    const obtenus = bareme.filter(function (n) { return codes.indexOf(n.code) !== -1; });
+    const fleche = obtenus.filter(function (n) { return n.type === 'Flèche'; }).pop();
+    const plume = obtenus.filter(function (n) { return n.type === 'Plume'; }).pop();
+    const n = fleche || plume;
+    if (n) plusHaut = { code: n.code, libelle: n.libelle, type: n.type, niveau: n.niveau };
+  }
+
+  return {
+    competitions: bilan ? { victoires: bilan.victoires, participations: bilan.participations, points: bilan.points } : null,
+    meilleurePartie: tout.meilleurePartie
+      ? { score: tout.meilleurePartie.score, max: tout.meilleurePartie.max, date: tout.meilleurePartie.date } : null,
+    meilleureVolee: an.meilleureVolee || null,
+    niveau: niveau,
+    fleches: tout.nbFleches,
+    parties: tout.nbParties,
+    dix: dix,
+    tendance: mRec !== null && mAnc !== null ? Math.round((mRec - mAnc) * 100) / 100 : null,
+    partiesMois: recentes.length,
+    plusHaut: plusHaut,
+  };
+}
+

@@ -1242,4 +1242,25 @@
   .barre-fa i.g { background: var(--forme-bon); } .barre-fa i.n { background: var(--forme-moyen); } .barre-fa i.p { background: var(--forme-faible); }
   .face-a-face .ecarts { grid-column: 1 / -1; font-size: 12px; color: var(--encre-doux); }
   .face-a-face .ecarts b.g { color: var(--forme-bon); } .face-a-face .ecarts b.p { color: var(--forme-faible); }
+  /* Chiffres clés : icône, valeur, précision. */
+  .grille-3.rapides { margin-bottom: 10px; }
+  .stat.rapide { padding: 11px 11px 10px; }
+  .stat.rapide .icone { font-size: 16px; line-height: 1; margin-bottom: 4px; }
+  .stat.rapide .valeur { font-size: clamp(16px, 4.8vw, 21px); }
+  .stat.rapide .precision { font-size: 11px; color: var(--encre-doux); margin-top: 3px; line-height: 1.25; }
+
+  /* Graphiques : toute la largeur de la carte, jusqu'à ses bords. */
+  .carte svg.courbe { width: calc(100% + 20px); margin-left: -10px; margin-right: -10px; max-width: none; }
+  @media (max-width: 899px) { svg.courbe { height: clamp(170px, 50vw, 240px); } }
+  .choix-courbe { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }
+  .choix-courbe button {
+    border: 1px solid var(--trait); background: var(--carte); color: var(--encre-doux);
+    border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
+  }
+  .choix-courbe button.actif { background: linear-gradient(135deg, var(--accent), var(--accent-fort)); color: #fff; border-color: transparent; }
+
+  /* Comparaison : colonne d'écart. */
+  .tableau.comparaison td.ecart { font-weight: 700; font-size: 12.5px; color: var(--encre-doux); }
+  .tableau.comparaison td.ecart.bon { color: var(--forme-bon); }
+  .tableau.comparaison td.ecart.faible { color: var(--forme-faible); }
 </style>

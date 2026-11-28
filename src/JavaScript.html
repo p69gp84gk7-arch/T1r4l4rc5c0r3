@@ -896,7 +896,7 @@ function carteAnalyse(s, moiId) {
   };
   return '<div class="titre-section"><h2>Mon tir</h2>' +
     '<span class="muet">' + s.nbParties + ' partie(s)</span></div>' +
-    '<div class="carte"><div class="grille-3">' +
+    '<div class="carte">' + tuilesRapides(s.rapide) + '<div class="grille-3">' +
     stat(cle(an.jaunes, ' %'), '% jaunes (9-10)') +
     stat(cle(an.dix, ' %'), '% de 10') +
     stat(an.regularite === null || an.regularite === undefined ? '—' : an.regularite, 'Écart-type moy.') +
@@ -904,7 +904,7 @@ function carteAnalyse(s, moiId) {
     stat(cle(an.perimetre, ' cm'), 'Périmètre / volée') +
     stat(an.aire ? an.aire.toLocaleString('fr-FR') + ' cm²' : '—', 'Surface / volée') +
     '</div>' +
-    (s.meilleurePartie
+    (s.meilleurePartie && !s.rapide
       ? '<p class="muet" style="margin:10px 0 0">Meilleure partie : <strong>' +
         s.meilleurePartie.score + '/' + s.meilleurePartie.max + '</strong> le ' +
         dateFr(s.meilleurePartie.date) + '.</p>'
@@ -912,6 +912,40 @@ function carteAnalyse(s, moiId) {
     '<div class="actions" style="margin:12px 0 0">' +
     '<button type="button" class="secondaire" onclick="voirStats(\'' + esc(moiId) +
     '\')">Toutes mes statistiques</button></div></div>';
+}
+
+/**
+ * Chiffres clés de toute la carrière : neuf cases, chacune avec une petite
+ * précision dessous (date, rang, proportion).
+ */
+function tuilesRapides(r) {
+  if (!r) return '';
+  const case_ = function (icone, valeur, libelle, precision) {
+    return '<div class="stat rapide"><div class="icone">' + icone + '</div><div class="valeur">' +
+      esc(valeur).replace(/\//g, '/<wbr>') + '</div><div class="libelle">' + esc(libelle) + '</div>' +
+      (precision ? '<div class="precision">' + esc(precision) + '</div>' : '') + '</div>';
+  };
+  const c = r.competitions;
+  const n = r.niveau;
+  const mp = r.meilleurePartie;
+  const mv = r.meilleureVolee;
+  const tendance = r.tendance === null || r.tendance === undefined ? null : r.tendance;
+  return '<div class="grille-3 rapides">' +
+    case_('🏆', c ? c.victoires + '/' + c.participations : '—', 'Victoires mini-comp.',
+      c ? Math.round((100 * c.victoires) / c.participations) + ' % de victoires' : 'aucune') +
+    case_('⭐', mp ? mp.score + '/' + mp.max : '—', 'Meilleure partie', mp ? dateFr(mp.date) : '') +
+    case_('🎯', mv ? mv.total + '/' + mv.max : '—', 'Meilleure volée', mv ? dateFr(mv.date) : '') +
+    case_('📊', n ? n.points + ' pts' : '—', 'Niveau général', n ? (n.rang === 1 ? '1ᵉʳ' : n.rang + 'ᵉ') + ' sur ' + n.sur : '') +
+    case_('➹', (r.fleches || 0).toLocaleString('fr-FR'), 'Flèches tirées', (r.parties || 0) + ' parties') +
+    case_('🔟', (r.dix || 0).toLocaleString('fr-FR'), 'Flèches dans le 10',
+      r.fleches ? Math.round((1000 * r.dix) / r.fleches) / 10 + ' %' : '') +
+    case_(tendance === null ? '📈' : tendance >= 0 ? '📈' : '📉',
+      tendance === null ? '—' : (tendance > 0 ? '+' : '') + String(tendance).replace('.', ','),
+      'Forme du mois', tendance === null ? 'pas assez de parties' : 'pts/fl. face à avant') +
+    case_('📅', String(r.partiesMois || 0), 'Parties en 30 jours', '') +
+    case_('🏹', r.plusHaut ? r.plusHaut.libelle.replace(/^(Flèche|Plume) /, '') : '—',
+      r.plusHaut ? 'Plus haute ' + r.plusHaut.type.toLowerCase() : 'Plume ou flèche', r.plusHaut ? 'obtenue' : 'à passer') +
+    '</div>';
 }
 
 function stat(valeur, libelle) {
@@ -5370,9 +5404,11 @@ function rendreVueEnsemble(p) {
 
   let html = '';
   if ((p.evolution || []).length) {
-    html += '<div class="titre-section"><h2>Évolution de la moyenne</h2>' +
+    html += '<div class="titre-section"><h2>Évolution</h2>' +
       '<span class="muet">' + (club ? 'club, jour par jour' : esc(etat.progressionNom || '')) + '</span></div>' +
-      '<div class="carte">' + courbeEvolution(p.evolution, club) + '</div>';
+      '<div class="carte">' + choixCourbe('evolution', etat.cleEvolution || 'moyenne') +
+      '<div id="courbeEvolutionZone">' + courbeEvolution(p.evolution, club, etat.cleEvolution) + '</div></div>';
+    etat.serieEvolution = { serie: p.evolution, club: club };
   }
   if ((p.seances || []).length) {
     html += '<div class="titre-section"><h2>' + (club ? 'Parties du club' : 'Mes parties') + '</h2>' +
@@ -5385,7 +5421,8 @@ function rendreVueEnsemble(p) {
       }) + '</div>';
   }
 
-  zone.innerHTML = html + (p.disciplines || []).map(function (d) {
+  etat.seriesDisc = (p.disciplines || []).map(function (d) { return d.serie; });
+  zone.innerHTML = html + (p.disciplines || []).map(function (d, i) {
     const tendance = d.tendance === undefined ? '' :
       '<span class="puce ' + (d.tendance >= 0 ? 'vert' : 'orange') + '">' +
       (d.tendance >= 0 ? '▲ +' : '▼ ') + d.tendance + ' pts/flèche</span>';
@@ -5397,7 +5434,8 @@ function rendreVueEnsemble(p) {
       '<span class="muet">' + dateFr(d.meilleurDate) + '</span></div>' +
       '<div style="text-align:right"><div class="muet">Moyenne</div><strong>' +
       d.moyenne + ' pts/flèche</strong></div></div>' +
-      (d.serie ? courbe(d.serie, 'moyenne') : '') +
+      (d.serie ? choixCourbe('disc' + i, (etat.clesDisc || {})[i] || 'moyenne') +
+        '<div id="courbeDisc' + i + '">' + courbe(d.serie, (etat.clesDisc || {})[i] || 'moyenne') + '</div>' : '') +
       '<div class="muet" style="margin-top:6px">' + d.nb + ' partie(s) enregistrée(s)</div></div>';
   }).join('');
 }
@@ -5530,7 +5568,10 @@ function rendreStats(s) {
 
   // Chiffres clés de la sélection.
   const cle = function (v, suffixe) { return v === null || v === undefined || v === 0 && suffixe === ' cm' ? '—' : v + (suffixe || ''); };
-  html += '<div class="titre-section"><h2>Analyse</h2><span class="muet">sur la sélection</span></div>' +
+  html += (s.rapide
+    ? '<div class="titre-section"><h2>En bref</h2><span class="muet">toutes les parties</span></div>' +
+      '<div class="carte">' + tuilesRapides(s.rapide) + '</div>' : '') +
+    '<div class="titre-section"><h2>Analyse</h2><span class="muet">sur la sélection</span></div>' +
     '<div class="carte"><div class="grille-3">' +
     stat(cle(an.jaunes, ' %'), '% jaunes (9-10)') +
     stat(cle(an.dix, ' %'), '% de 10') +
@@ -5929,13 +5970,29 @@ function comparaisonHtml(r) {
     return gagne ? ['gagnant', ''] : ['', 'gagnant'];
   };
 
+  // Écart entre les deux colonnes (« 248/300 » se lit 248), coloré selon que
+  // l'archer 1 fait mieux (vert) ou moins bien (rouge).
+  const nombre = function (v) {
+    if (typeof v === 'number') return v;
+    const m = /^(-?\d+(?:[.,]\d+)?)/.exec(String(v === null || v === undefined ? '' : v));
+    return m ? Number(m[1].replace(',', '.')) : null;
+  };
+  const ecartHtml = function (va, vb, grandMieux, suffixe) {
+    const x = nombre(va);
+    const y = nombre(vb);
+    if (x === null || y === null || grandMieux === undefined) return '<td class="ecart">—</td>';
+    const d = Math.round((x - y) * 100) / 100;
+    const bon = d === 0 ? '' : ((d > 0) === !!grandMieux ? ' bon' : ' faible');
+    return '<td class="ecart' + bon + '">' + (d > 0 ? '+' : '') + String(d).replace('.', ',') + (suffixe || '') + '</td>';
+  };
   const ligne = function (libelle, va, vb, grandMieux, suffixe) {
-    const cl = mieux(va, vb, grandMieux);
+    const cl = mieux(nombre(va), nombre(vb), grandMieux);
     const fmt = function (v, classe) {
       return '<td class="' + classe + '">' +
         (v === null || v === undefined || v === '' ? '—' : v + (suffixe || '')) + '</td>';
     };
-    return '<tr><td>' + esc(libelle) + '</td>' + fmt(va, cl[0]) + fmt(vb, cl[1]) + '</tr>';
+    return '<tr><td>' + esc(libelle) + '</td>' + fmt(va, cl[0]) + fmt(vb, cl[1]) +
+      ecartHtml(va, vb, grandMieux, suffixe) + '</tr>';
   };
 
   const an = function (x, cle) {
@@ -5948,7 +6005,7 @@ function comparaisonHtml(r) {
     return x.analyse ? x.analyse.regularite : null;
   };
   let html = '<table class="tableau comparaison"><thead><tr><th></th>' +
-    '<th>' + esc(a.nom) + '</th><th>' + esc(b.nom) + '</th></tr></thead><tbody>' +
+    '<th>' + esc(a.nom) + '</th><th>' + esc(b.nom) + '</th><th>Écart</th></tr></thead><tbody>' +
     ligne('Catégorie', a.categorie, b.categorie) +
     ligne('Arme', a.arme, b.arme) +
     ligne('Parties', a.nbParties, b.nbParties, true) +
@@ -5967,9 +6024,9 @@ function comparaisonHtml(r) {
     ligne('Meilleure volée', a.analyse && a.analyse.meilleureVolee
             ? a.analyse.meilleureVolee.total + '/' + a.analyse.meilleureVolee.max : null,
           b.analyse && b.analyse.meilleureVolee
-            ? b.analyse.meilleureVolee.total + '/' + b.analyse.meilleureVolee.max : null) +
+            ? b.analyse.meilleureVolee.total + '/' + b.analyse.meilleureVolee.max : null, true) +
     ligne('Meilleure partie', a.meilleure ? a.meilleure.score + '/' + a.meilleure.max : null,
-          b.meilleure ? b.meilleure.score + '/' + b.meilleure.max : null) +
+          b.meilleure ? b.meilleure.score + '/' + b.meilleure.max : null, true) +
     '</tbody></table>';
 
   html = '<div class="carte">' + html +
@@ -6096,6 +6153,7 @@ function duelsHtml(duels, a, b) {
     ligne('Points marqués',
       duels.reduce(function (t, d) { return t + d.a.score; }, 0).toLocaleString('fr-FR'),
       duels.reduce(function (t, d) { return t + d.b.score; }, 0).toLocaleString('fr-FR')) +
+    ligne('Écart de points au total', signe(ecart), signe(-ecart)) +
     ligne('Écart moyen par duel', signe(ecart / n), signe(-ecart / n)) +
     ligne('Plus large victoire', plusLargeA !== null ? '+' + plusLargeA : '—', plusLargeB !== null ? '+' + plusLargeB : '—') +
     '</tbody></table>' + (g || '') + '</div>';
@@ -6215,7 +6273,10 @@ function contenuGrapheMesures(o) {
   const choisie = function (x) {
     return combine ? codes.indexOf(x.code) !== -1 : x.code === o.actif;
   };
-  const puces = plusieurs
+  // Une seule mesure, mais plusieurs façons de la lire : la pastille et son
+  // menu restent affichés.
+  const avecVariantes = o.mesures.some(function (x) { return x.variantes && x.variantes.length > 1; });
+  const puces = plusieurs || avecVariantes
     ? '<div class="criteres mesures">' + o.mesures.map(function (x) {
       const actif = choisie(x) ? ' actif' : '';
       const v = mesureActive(o, x);
@@ -6560,7 +6621,11 @@ function mesuresParties(profils, comparaison) {
     return profils.map(function (x) { return { nom: x.nom, points: pts(x.parties, cle) }; });
   };
   const liste = [
-    { code: 'moyenne', libelle: 'Moy./flèche', unite: 'pts', sens: 'haut' },
+    { code: 'moyenne', libelle: 'Moy./flèche', unite: 'pts', sens: 'haut',
+      variantes: [
+        { code: 'moyenne', libelle: 'Moy./flèche', menu: 'Moyenne par flèche', cle: 'moyenne', unite: 'pts' },
+        { code: 'points', libelle: 'Score', menu: 'Score de la partie', cle: 'score', unite: 'pts' },
+      ] },
     { code: 'score', cle: 'pct', libelle: 'Score %', unite: '%', sens: 'haut',
       variantes: [
         { code: 'pct', libelle: 'Score %', menu: 'En % du maximum', cle: 'pct', unite: '%' },
@@ -6636,11 +6701,31 @@ function mesuresRangs(profils) {
     return out;
   };
   const multi = profils.length > 1;
+  // Autres lectures du même découpage : score moyen de la volée, meilleure
+  // volée à ce rang, part de jaunes et de 10.
+  const ptsCle = function (liste, cle, unite) {
+    return (liste || []).map(function (r) {
+      return { v: r[cle] === undefined ? null : r[cle], etiquette: 'V' + r.numero,
+        texte: '<span class="muet">(' + r.n + ' fl.)</span>' };
+    });
+  };
+  const variante = function (code, libelle, menu, cle, unite) {
+    return { code: code, libelle: libelle, menu: menu, unite: unite,
+      series: profils.map(function (x) { return { nom: x.nom, points: ptsCle(x.parVolee, cle, unite) }; }) };
+  };
   return [
     { code: 'numero', libelle: 'Numéro de volée', unite: 'pts', sens: 'haut', type: multi ? 'ligne' : 'barres', zero: false,
       aligne: true, etiquettes: etiquettes('parVolee', 'V'),
-      aide: 'Moyenne par flèche selon le numéro de volée : mise en route, puis fatigue en fin de partie ?',
-      series: profils.map(function (x) { return { nom: x.nom, points: pts(x.parVolee, 'V') }; }) },
+      aide: 'Selon le numéro de volée : mise en route, puis fatigue en fin de partie ? Le menu de la pastille ' +
+        'donne la moyenne par flèche, le score moyen de la volée, la meilleure volée, les jaunes ou les 10.',
+      series: profils.map(function (x) { return { nom: x.nom, points: pts(x.parVolee, 'V') }; }),
+      variantes: [
+        variante('moyenne', 'Numéro de volée', 'Moyenne par flèche', 'moyenne', 'pts'),
+        variante('score', 'Score moyen de la volée', 'Score moyen de la volée', 'score', 'pts'),
+        variante('meilleure', 'Meilleure volée', 'Meilleure volée', 'meilleure', 'pts'),
+        variante('jaunes', '% jaunes (9-10)', '% de jaunes', 'jaunes', '%'),
+        variante('dix', '% de 10', '% de 10', 'dix', '%'),
+      ] },
   ];
 }
 
@@ -6664,9 +6749,18 @@ function mesuresVolees(profils) {
   const base = { aligne: true, etiquettes: etiquettes };
   const liste = [
     Object.assign({ code: 'total', libelle: 'Score', unite: 'pts', sens: 'haut', type: multi ? 'ligne' : 'barres', zero: false,
-      series: serie(function (v) { return v.total; }) }, base),
+      series: serie(function (v) { return v.total; }),
+      variantes: [
+        { code: 'points', libelle: 'Score', menu: 'En points', unite: 'pts', series: serie(function (v) { return v.total; }) },
+        { code: 'pct', libelle: 'Score %', menu: 'En % du maximum', unite: '%',
+          series: serie(function (v) { return v.max ? Math.round((1000 * v.total) / v.max) / 10 : null; }) },
+      ] }, base),
     Object.assign({ code: 'moyenne', libelle: 'Moy./flèche', unite: 'pts', sens: 'haut', type: 'ligne',
-      series: serie(function (v) { return v.moyenne; }) }, base),
+      series: serie(function (v) { return v.moyenne; }),
+      variantes: [
+        { code: 'moyenne', libelle: 'Moy./flèche', menu: 'Moyenne par flèche', unite: 'pts', series: serie(function (v) { return v.moyenne; }) },
+        { code: 'score', libelle: 'Score de la volée', menu: 'Score de la volée', unite: 'pts', series: serie(function (v) { return v.total; }) },
+      ] }, base),
     Object.assign({ code: 'perimetre', libelle: 'Périmètre', unite: 'cm', sens: 'bas', type: multi ? 'ligne' : 'barres',
       series: serie(function (v) { return v.perimetre || null; }),
       aide: 'Longueur de ficelle pour faire le tour des flèches de la volée.' }, base),
@@ -6711,14 +6805,26 @@ function mesuresVolees(profils) {
     const x = profils[0];
     let points = 0;
     let fleches = 0;
+    const cumuls = (x.volees || []).map(function (v) {
+      points += v.total;
+      fleches += v.nbFleches || v.fleches.length;
+      return { numero: v.numero, points: points, fleches: fleches };
+    });
+    const cumul = function (f, unite) {
+      return [{ nom: '', points: cumuls.map(function (c) {
+        return { v: f(c), lien: c.numero, texte: '<span class="muet">après ' + c.fleches + ' fl.</span>' };
+      }) }];
+    };
+    const moyCumul = function (c) { return c.fleches ? Math.round((c.points / c.fleches) * 100) / 100 : null; };
     liste.splice(2, 0, Object.assign({ code: 'cumul', libelle: 'Moy. cumulée', unite: 'pts', sens: 'haut', type: 'ligne',
-      aide: 'Moyenne par flèche depuis le début de la partie : la séance monte-t-elle ou s’essouffle-t-elle ?',
-      series: [{ nom: '', points: (x.volees || []).map(function (v) {
-        points += v.total;
-        fleches += v.nbFleches || v.fleches.length;
-        return { v: fleches ? Math.round((points / fleches) * 100) / 100 : null, lien: v.numero,
-          texte: '<span class="muet">après ' + fleches + ' fl.</span>' };
-      }) }] }, base));
+      aide: 'Depuis le début de la partie : la séance monte-t-elle ou s’essouffle-t-elle ? Le menu donne la ' +
+        'moyenne cumulée ou le score cumulé.',
+      series: cumul(moyCumul),
+      variantes: [
+        { code: 'moyenne', libelle: 'Moy. cumulée', menu: 'Moyenne cumulée', unite: 'pts', series: cumul(moyCumul) },
+        { code: 'score', libelle: 'Score cumulé', menu: 'Score cumulé', unite: 'pts',
+          series: cumul(function (c) { return c.points; }) },
+      ] }, base));
     liste.push(Object.assign({ code: 'decalage', libelle: 'Décalage', unite: 'cm', type: 'ligne', legende: true,
       aide: 'Centre du groupe de la volée : horizontal positif = à droite, vertical positif = en bas.',
       series: [
@@ -7020,8 +7126,16 @@ function majCurseurVolees(bloc, clientX) {
  * Évolution de la moyenne par flèche, partie après partie, avec la tendance
  * (moyenne glissante sur 5 parties). Le doigt lit chaque point.
  */
-function courbeEvolution(serie, club) {
-  const pts = (serie || []).filter(function (p) { return p && p.moyenne !== undefined; });
+function courbeEvolution(serie, club, cle) {
+  // Donnée tracée : moyenne par flèche (défaut), score, ou score en %.
+  const champ = cle || 'moyenne';
+  const val = function (p) {
+    if (champ === 'score') return p.score;
+    if (champ === 'pct') return p.max ? Math.round((1000 * p.score) / p.max) / 10 : null;
+    return p.moyenne;
+  };
+  const unite = champ === 'pct' ? ' %' : champ === 'score' ? ' pts' : ' pts/flèche';
+  const pts = (serie || []).filter(function (p) { return p && p.moyenne !== undefined && val(p) !== null; });
   if (pts.length < 2) {
     return '<div class="muet">Au moins deux parties sont nécessaires pour tracer l’évolution.</div>';
   }
@@ -7029,9 +7143,9 @@ function courbeEvolution(serie, club) {
   const n = pts.length;
   const glissante = pts.map(function (p, i) {
     const fenetre = pts.slice(Math.max(0, i - 4), i + 1);
-    return fenetre.reduce(function (t, x) { return t + x.moyenne; }, 0) / fenetre.length;
+    return fenetre.reduce(function (t, x) { return t + val(x); }, 0) / fenetre.length;
   });
-  const valeurs = pts.map(function (p) { return p.moyenne; });
+  const valeurs = pts.map(val);
   const ech = graduations(Math.min.apply(null, valeurs), Math.max.apply(null, valeurs), 4);
   const x = function (i) { return marge + (i * (L - marge - 4)) / (n - 1); };
   const y = function (v) { return basAxe - ((v - ech.bas) / (ech.haut - ech.bas || 1)) * (basAxe - 8); };
@@ -7042,7 +7156,7 @@ function courbeEvolution(serie, club) {
   const aire = chemin + ' L' + x(n - 1).toFixed(1) + ' ' + basAxe + ' L' + marge + ' ' + basAxe + ' Z';
   const degrade = degradeAire();
   const cercles = n <= 60 ? pts.map(function (p, i) {
-    return '<circle class="pt" cx="' + x(i).toFixed(1) + '" cy="' + y(p.moyenne).toFixed(1) + '" r="2.2"/>';
+    return '<circle class="pt" cx="' + x(i).toFixed(1) + '" cy="' + y(val(p)).toFixed(1) + '" r="2.2"/>';
   }).join('') : '';
 
   const donnees = pts.map(function (p, i) {
@@ -7050,7 +7164,7 @@ function courbeEvolution(serie, club) {
       x: Math.round(x(i) * 10) / 10,
       texte: '<strong>' + dateFr(p.date) + '</strong>' + (p.seance ? ' · ' + esc(p.seance) : '') +
         ' · ' + p.score + '/' + p.max + ' · <strong>' + p.moyenne + '</strong> pts/flèche' +
-        ' · tendance ' + glissante[i].toFixed(2),
+        ' · tendance ' + (Math.round(glissante[i] * 100) / 100) + unite,
     };
   });
 
@@ -7058,7 +7172,7 @@ function courbeEvolution(serie, club) {
   const ecart = Math.round((glissante[n - 1] - debut) * 100) / 100;
   const resume = n >= 6
     ? '<span class="puce ' + (ecart >= 0 ? 'vert' : 'orange') + '">' + (ecart >= 0 ? '▲ +' : '▼ ') +
-      ecart.toFixed(2) + ' pts/flèche</span> <span class="muet">tendance depuis le début</span>'
+      (Math.round(ecart * 100) / 100) + unite + '</span> <span class="muet">tendance depuis le début</span>'
     : '';
 
   return (resume ? '<div style="margin-bottom:8px">' + resume + '</div>' : '') +
@@ -7075,9 +7189,38 @@ function courbeEvolution(serie, club) {
     '<line class="curseur" x1="0" y1="6" x2="0" y2="' + basAxe + '" style="display:none"/>' +
     '</svg><div class="legende" style="margin-top:8px">' +
     '<span><span class="pastille-c" style="background:var(--accent)"></span>' +
-    (club ? 'Moyenne du club par jour' : 'Moyenne de la partie') + '</span>' +
+    (champ === 'moyenne' ? (club ? 'Moyenne du club par jour' : 'Moyenne de la partie')
+      : champ === 'score' ? (club ? 'Points du club par jour' : 'Score de la partie')
+      : 'Score en % du maximum') + '</span>' +
     '<span><span class="pastille-c" style="background:var(--or)"></span>Tendance (5 parties)</span>' +
     '</div></div>';
+}
+
+/** Petites pastilles au-dessus d'une courbe : moyenne, score, score %. */
+function choixCourbe(id, actif) {
+  return '<div class="choix-courbe">' + [['moyenne', 'Moy./flèche'], ['score', 'Score'], ['pct', 'Score %']]
+    .map(function (c) {
+      return '<button type="button" class="' + (c[0] === actif ? 'actif' : '') +
+        '" onclick="changerCourbe(\'' + id + '\', \'' + c[0] + '\', this)">' + c[1] + '</button>';
+    }).join('') + '</div>';
+}
+
+function changerCourbe(id, cle, bouton) {
+  Array.prototype.forEach.call(bouton.parentNode.querySelectorAll('button'), function (b) {
+    b.classList.toggle('actif', b === bouton);
+  });
+  if (id === 'evolution') {
+    etat.cleEvolution = cle;
+    const z = document.getElementById('courbeEvolutionZone');
+    const e = etat.serieEvolution || {};
+    if (z) z.innerHTML = courbeEvolution(e.serie, e.club, cle);
+    return;
+  }
+  const i = Number(id.replace('disc', ''));
+  etat.clesDisc = etat.clesDisc || {};
+  etat.clesDisc[i] = cle;
+  const z = document.getElementById('courbeDisc' + i);
+  if (z) z.innerHTML = courbe((etat.seriesDisc || [])[i], cle);
 }
 
 /** Deux séries superposées : une couleur par archer. */
