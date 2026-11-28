@@ -578,7 +578,7 @@ function carteFleches(r) {
     types.map(function (t) {
       return '<div class="rang-niveaux"><span class="muet">' + (t === 'Plume' ? 'Plumes' : 'Flèches') + '</span>' +
         liste.filter(function (n) { return n.type === t; }).map(function (n) {
-          return pastilleNiveau(n, n.obtenue, n.libelle + (n.obtenue ? ' · obtenue le ' + dateFr(n.le) : ''));
+          return pastilleNiveau(n, n.obtenue, n.libelle + (n.obtenue ? ' · obtenue' + (n.le ? ' le ' + dateFr(n.le) : '') : ''));
         }).join('') + '</div>';
     }).join('') +
     (infos
@@ -633,7 +633,7 @@ function contenuMesFleches(r) {
     types.map(function (t) {
       return '<div class="titre-section"><h3>' + (t === 'Plume' ? 'Plumes' : 'Flèches') + '</h3></div><div class="carte">' +
         liste.filter(function (n) { return n.type === t; }).map(function (n) {
-          const etatTexte = n.obtenue ? '✅ obtenue le ' + dateFr(n.le)
+          const etatTexte = n.obtenue ? '✅ obtenue' + (n.le ? ' le ' + dateFr(n.le) : '')
             : n.fois > 1 && n.reussites ? n.reussites + ' fois sur ' + n.fois
               : n.passages ? 'passage tenté (' + n.meilleurPassage + ' pts)' : 'à passer';
           return '<div class="ligne" style="cursor:default">' + pastilleNiveau(n, n.obtenue) +
@@ -798,12 +798,14 @@ function rendreHistoriquePassages() {
   zone.innerHTML = entete +
     '<div class="titre-section"><h3>Par archer</h3><span class="muet">' + r.personnes.length + '</span></div>' +
     '<div class="carte">' + r.personnes.map(function (p) {
-      return '<div class="ligne" style="cursor:default"><div class="infos"><div class="nom">' + esc(p.nom) +
+      // Un inscrit s'ouvre sur sa fiche : on y corrige ses niveaux déjà acquis.
+      return '<div class="ligne"' + (p.adherentId ? ' onclick="ouvrirFiche(\'' + p.adherentId + '\')"'
+        : ' style="cursor:default"') + '><div class="infos"><div class="nom">' + esc(p.nom) +
         (p.libre ? ' <span class="puce">sans compte</span>' : '') + '</div>' +
         '<div class="detail">' + p.passages + ' passage' + (p.passages > 1 ? 's' : '') + ' · dernier le ' +
         dateFr(p.dernier) + '</div></div><div class="valeur-classement">' +
         (p.obtenus.length ? p.obtenus.map(function (n) {
-          return pastilleNiveau(n, true, n.libelle + ' · ' + dateFr(n.le));
+          return pastilleNiveau(n, true, n.libelle + (n.le ? ' · ' + dateFr(n.le) : ''));
         }).join('') : '<span class="muet">aucune</span>') + '</div></div>';
     }).join('') + '</div>' +
     '<div class="titre-section"><h3>Derniers passages</h3><span class="muet">' + r.total + '</span></div>' +
@@ -812,10 +814,11 @@ function rendreHistoriquePassages() {
       const valide = p.reussi && p.officiel !== false;
       return '<div class="ligne" style="cursor:default">' + pastilleNiveau(n, valide) +
         '<div class="infos"><div class="nom">' + esc(p.archer) +
-        (p.officiel === false ? ' <span class="puce orange">entraînement</span>' : '') + '</div>' +
+        (p.officiel === false ? ' <span class="puce orange">entraînement</span>' : '') +
+        (p.manuel ? ' <span class="puce neutre">déjà acquis</span>' : '') + '</div>' +
         '<div class="detail">' + dateFr(p.date) + ' · ' + esc(p.niveau) + ' · ' + p.distance + ' m · ' +
         'noté par ' + esc(p.validePar) + '</div></div>' +
-        '<div class="valeur-classement"><strong>' + p.score + '</strong>/' + p.seuil + '<br>' +
+        '<div class="valeur-classement"><strong>' + (p.manuel && !p.score ? '—' : p.score) + '</strong>/' + p.seuil + '<br>' +
         (valide ? '✅' : p.reussi ? '🎯' : '—') + ' <button type="button" class="vv-fermer" title="Supprimer ce passage" ' +
         'onclick="supprimerPassage(\'' + p.id + '\')">✕</button></div></div>';
     }).join('') + '</div>';
@@ -1018,6 +1021,13 @@ function ouvrirFiche(id) {
 
     if (peutModifier) html += blocLicence(a);
 
+    if (etat.estEncadrant) {
+      html += '<div class="titre-section"><h3>Plumes et flèches</h3>' +
+        '<button type="button" class="secondaire petit" onclick="ouvrirNiveauxManuels(\'' + a.id + '\')">' +
+        '🏅 Niveaux déjà acquis</button></div>' +
+        '<div class="carte compacte" id="niveauxFiche"><div class="chargement">Chargement…</div></div>';
+    }
+
     html += '<div class="actions">' +
       (peutModifier ? '<button class="principal" onclick="ouvrirFormulaireInscrit(\'' + a.id + '\')">Modifier</button>' : '') +
       ((etat.estEncadrant || a.id === etat.moi.id)
@@ -1033,6 +1043,124 @@ function ouvrirFiche(id) {
         '</div>';
     }
     modale(html);
+    if (etat.estEncadrant) chargerNiveauxFiche(a.id);
+  });
+}
+
+/* ---------- Niveaux déjà acquis (fiche d'un archer, dirigeants) ---------- */
+
+function chargerNiveauxFiche(id) {
+  api('apiMesFleches', id).then(function (r) {
+    const zone = document.getElementById('niveauxFiche');
+    if (!zone) return;
+    if (!r.ok) { zone.innerHTML = '<span class="muet">' + esc(r.message) + '</span>'; return; }
+    const obtenus = niveauxPourArme(r.niveaux || [], r.arme).filter(function (n) { return n.obtenue; });
+    zone.innerHTML = obtenus.length
+      ? '<div class="rang-niveaux">' + obtenus.map(function (n) {
+        return '<span class="niveau-acquis">' + pastilleNiveau(n, true) + esc(n.libelle) +
+          (n.manuel ? (n.manuel.score ? ' · ' + n.manuel.score + ' pts' : '') + ' <span class="muet">(saisi)</span>' : '') +
+          '</span>';
+      }).join('') + '</div>'
+      : '<span class="muet">Aucune plume ni flèche pour l’instant. Un archer qui en a déjà ? ' +
+        'Touchez « Niveaux déjà acquis ».</span>';
+  });
+}
+
+/**
+ * Un archer arrive avec des niveaux déjà passés : le dirigeant les coche,
+ * avec la date et, s'il le connaît, le score réalisé. Cocher un niveau coche
+ * aussi ceux d'avant (la jaune suppose la blanche…), que l'on peut décocher.
+ */
+function ouvrirNiveauxManuels(id) {
+  modale('<h2>Niveaux déjà acquis</h2><div class="chargement">Chargement…</div>');
+  api('apiMesFleches', id).then(function (r) {
+    if (!r.ok) { notifier(r.message, true); fermerModale(); return; }
+    etat.niveauxEdition = {
+      id: id, archer: r.archer,
+      lignes: niveauxPourArme(r.niveaux || [], r.arme).map(function (n) {
+        return {
+          code: n.code, type: n.type, niveau: n.niveau, libelle: n.libelle, seuil: n.seuil, requis: n.requis,
+          parPassage: n.obtenue && !n.manuel, le: n.le,
+          coche: !!n.manuel, date: n.manuel ? n.manuel.date : '', score: n.manuel && n.manuel.score ? n.manuel.score : '',
+        };
+      }),
+    };
+    rendreNiveauxManuels();
+  });
+}
+
+function rendreNiveauxManuels() {
+  const e = etat.niveauxEdition;
+  if (!e) return;
+  modale('<h2>Niveaux déjà acquis</h2>' +
+    '<p class="muet">' + esc(e.archer) + ' : cochez les plumes et flèches déjà obtenues (avant l’application, ou dans ' +
+    'un autre club). La date et le score sont facultatifs. Un niveau coché compte comme obtenu : pastille à côté du ' +
+    'nom, prochain niveau proposé.</p>' +
+    ['Plume', 'Flèche'].map(function (t) {
+      const lignes = e.lignes.filter(function (l) { return l.type === t; });
+      if (!lignes.length) return '';
+      return '<div class="titre-section"><h3>' + (t === 'Plume' ? 'Plumes' : 'Flèches') + '</h3></div><div class="carte compacte">' +
+        lignes.map(function (l) {
+          const i = e.lignes.indexOf(l);
+          if (l.parPassage) {
+            return '<div class="ligne-niveau">' + pastilleNiveau(l, true) +
+              '<div class="infos"><strong>' + esc(l.libelle) + '</strong><div class="muet">obtenue en passage le ' +
+              dateFr(l.le) + '</div></div></div>';
+          }
+          return '<div class="ligne-niveau' + (l.coche ? ' cochee' : '') + '">' +
+            '<label class="case-niveau"><input type="checkbox"' + (l.coche ? ' checked' : '') +
+            ' onchange="cocherNiveauManuel(' + i + ', this.checked)">' + pastilleNiveau(l, l.coche) +
+            '<strong>' + esc(l.libelle) + '</strong></label>' +
+            (l.coche
+              ? '<div class="duo"><div><label>Obtenue le</label><input type="date" value="' + esc(l.date || '') +
+                '" onchange="majNiveauManuel(' + i + ',\'date\',this.value)"></div>' +
+                '<div><label>Score (sur ' + l.requis * 10 + ')</label><input type="number" inputmode="numeric" min="0" max="' +
+                l.requis * 10 + '" placeholder="facultatif" value="' + esc(l.score) +
+                '" onchange="majNiveauManuel(' + i + ',\'score\',this.value)"></div></div>'
+              : '') + '</div>';
+        }).join('') + '</div>';
+    }).join('') +
+    '<div class="actions"><button type="button" class="secondaire" onclick="ouvrirFiche(\'' + e.id + '\')">Annuler</button>' +
+    '<button type="button" class="principal" id="btnNiveauxManuels" onclick="enregistrerNiveauxManuels()">Enregistrer</button></div>');
+}
+
+function cocherNiveauManuel(i, coche) {
+  const e = etat.niveauxEdition;
+  const l = e.lignes[i];
+  l.coche = coche;
+  if (coche) {
+    // Les niveaux d'avant, du même type, sont supposés acquis.
+    e.lignes.forEach(function (x, k) {
+      if (k < i && x.type === l.type && !x.parPassage && !x.coche) { x.coche = true; x.date = x.date || l.date; }
+    });
+  }
+  rendreNiveauxManuels();
+}
+
+function majNiveauManuel(i, cle, valeur) {
+  etat.niveauxEdition.lignes[i][cle] = valeur;
+}
+
+function enregistrerNiveauxManuels() {
+  const e = etat.niveauxEdition;
+  const lignes = e.lignes.filter(function (l) { return l.coche && !l.parPassage; }).map(function (l) {
+    return { code: l.code, date: l.date || '', score: l.score === '' ? '' : Number(l.score) };
+  });
+  const btn = document.getElementById('btnNiveauxManuels');
+  if (btn) { btn.disabled = true; btn.textContent = 'Enregistrement…'; }
+  api('apiEnregistrerNiveauxManuels', e.id, lignes).then(function (r) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Enregistrer'; }
+    if (!r.ok) { notifier(r.message, true); return; }
+    if (r.niveauxClub) etat.niveauxClub = r.niveauxClub;
+    if (e.id === etat.moi.id) {
+      etat.mesFleches = r;
+      document.getElementById('enteteTitre').innerHTML = esc(etat.moi.prenom + ' ' + etat.moi.nom) + badgesNiveaux(etat.moi.id);
+    }
+    etat.historiquePassages = null;
+    if (etat.classement && etat.classement.donnees) afficherClassement();
+    if (document.getElementById('listeInscrits')) rendreInscrits();
+    notifier(r.message);
+    ouvrirFiche(e.id);
   });
 }
 

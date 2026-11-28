@@ -117,11 +117,13 @@ const COL_BAREME = [
 /**
  * Onglet Passages de flèches : un passage noté par un dirigeant, par archer.
  * « Officiel » = NON : passage blanc, pour s'entraîner — il ne valide rien.
+ * « Manuel » = OUI : niveau déjà acquis, saisi par un dirigeant dans la fiche
+ * de l'archer (score facultatif) — il vaut niveau obtenu, plume comprise.
  */
 const COL_PASSAGES = [
   'ID', 'Date', 'Code', 'Niveau', 'AdhérentID', 'Archer', 'Distance', 'Blason',
   'Nb flèches', 'Score', 'Score à réaliser', 'Réussi', 'Score ID', 'Séance',
-  'Validé par', 'Créé le', 'Officiel',
+  'Validé par', 'Créé le', 'Officiel', 'Manuel',
 ];
 
 /**

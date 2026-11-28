@@ -352,5 +352,15 @@ const blanc = ctx.niveauxPersonne_(bareme, [
 verifie('passage d’entraînement : la flèche n’est pas obtenue', blanc.find(n => n.code === 'FLECHE-BLANCHE').obtenue, false);
 verifie('passage d’entraînement : la plume non plus', blanc.find(n => n.code === 'PLUME-BLANCHE').obtenue, false);
 
+const acquis = ctx.niveauxPersonne_(bareme, [
+  { code: 'PLUME-NOIRE', manuel: true, officiel: true, reussi: true, date: '2025-06-01', score: 0, nbFleches: 0 },
+  { code: 'FLECHE-JAUNE', manuel: true, officiel: true, reussi: true, date: '2025-06-02', score: 291, nbFleches: 36 },
+], []);
+const aq = c => acquis.find(n => n.code === c);
+verifie('plume saisie à la main : obtenue sans ses 2 scores', [aq('PLUME-NOIRE').obtenue, aq('PLUME-NOIRE').le], [true, '2025-06-01']);
+verifie('flèche jaune saisie à la main, avec son score', [aq('FLECHE-JAUNE').obtenue, aq('FLECHE-JAUNE').manuel.score], [true, 291]);
+verifie('une saisie manuelle n’est pas un passage tenté', aq('FLECHE-JAUNE').passages, 0);
+verifie('une saisie sans score ne compte pas pour les autres plumes', aq('PLUME-BLANCHE').obtenue, false);
+
 console.log(ko ? '\n' + ko + ' test(s) en échec' : '\nTous les tests passent.');
 process.exit(ko ? 1 : 0);

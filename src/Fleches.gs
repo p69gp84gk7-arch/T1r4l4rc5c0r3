@@ -175,6 +175,7 @@ function passages_() {
       validePar: String(r['Validé par'] || ''),
       // Colonne absente ou vide (passages notés avant l'option) : officiel.
       officiel: !/^non$/i.test(String(r['Officiel'] || '').trim()),
+      manuel: /^oui$/i.test(String(r['Manuel'] || '').trim()),
     };
   });
 }
@@ -197,25 +198,32 @@ function niveauxPersonne_(bareme, passages, entrainements) {
   const parCode = {};
   bareme.forEach(function (n) { parCode[n.code] = n; });
   return bareme.filter(function (n) { return n.actif; }).map(function (n) {
+    // Niveau déjà acquis, saisi à la main : obtenu d'emblée, même pour une
+    // plume qui demande plusieurs scores.
+    const manuel = passages.filter(function (p) { return p.manuel && p.code === n.code; })[0] || null;
     let retenus;
     if (n.type === 'Plume') {
       retenus = passages.filter(function (p) {
-        if (p.officiel === false) return false;
+        if (p.officiel === false || p.manuel) return false;
         const origine = parCode[p.code];
         const plume = origine ? origine.type === 'Plume' : /^PLUME/.test(p.code);
         return plume && p.nbFleches >= n.requis && p.score >= n.seuil;
       });
     } else {
-      retenus = passages.filter(function (p) { return p.code === n.code && p.reussi && p.officiel !== false; });
+      retenus = passages.filter(function (p) {
+        return p.code === n.code && p.reussi && p.officiel !== false && !p.manuel;
+      });
     }
     retenus.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-    const essais = passages.filter(function (p) { return p.code === n.code; });
+    const essais = passages.filter(function (p) { return p.code === n.code && !p.manuel; });
     const entr = (entrainements || []).filter(function (s) { return s.niveau === n.code; });
     const meilleur = entr.reduce(function (b, s) { return !b || s.score > b.score ? s : b; }, null);
+    const parPassages = retenus.length >= n.fois;
     return Object.assign({}, n, {
-      obtenue: retenus.length >= n.fois,
-      reussites: Math.min(retenus.length, n.fois),
-      le: retenus.length >= n.fois ? retenus[n.fois - 1].date : '',
+      obtenue: parPassages || !!manuel,
+      reussites: manuel ? n.fois : Math.min(retenus.length, n.fois),
+      le: parPassages ? retenus[n.fois - 1].date : (manuel ? manuel.date : ''),
+      manuel: manuel ? { id: manuel.id, date: manuel.date, score: manuel.score || null } : null,
       passages: essais.length,
       meilleurPassage: essais.reduce(function (b, p) { return Math.max(b, p.score); }, 0) || null,
       entrainements: entr.length,
@@ -324,6 +332,80 @@ function niveauxClub_() {
 function apiNiveauxClub(jeton) {
   contexte_(jeton);
   return { ok: true, niveaux: niveauxClub_() };
+}
+
+/**
+ * Niveaux déjà acquis d'un archer (avant l'application, ou passés ailleurs),
+ * saisis par un dirigeant dans sa fiche. `lignes` : [{ code, date, score }]
+ * — la liste complète : un niveau absent de la liste perd sa saisie manuelle
+ * (ses vrais passages restent). Le score est facultatif.
+ */
+function apiEnregistrerNiveauxManuels(jeton, adherentId, lignes) {
+  const ctx = contexte_(jeton);
+  if (!ctx.estEncadrant) return { ok: false, message: 'Réservé aux dirigeants et à l’administrateur.' };
+  const archer = trouverAdherentParId_(adherentId);
+  if (!archer) return { ok: false, message: 'Archer introuvable.' };
+  const bareme = bareme_();
+  const voulus = {};
+  for (let i = 0; i < (lignes || []).length; i++) {
+    const l = lignes[i];
+    const n = niveauParCode_(l.code, bareme);
+    if (!n) return { ok: false, message: 'Niveau inconnu : ' + l.code + '.' };
+    const score = l.score === '' || l.score === null || l.score === undefined ? '' : Math.round(toNumber_(l.score));
+    if (score !== '' && (score < 0 || score > n.requis * POINTS_MAX_FLECHE)) {
+      return { ok: false, message: n.libelle + ' : score impossible (' + score + ').' };
+    }
+    voulus[n.code] = { niveau: n, date: parseDate_(l.date) || null, score: score };
+  }
+
+  if (!ongletPresent_(SHEETS.PASSAGES) || headers_(SHEETS.PASSAGES).indexOf('Manuel') === -1) {
+    creerOnglet_(SHEETS.PASSAGES, COL_PASSAGES);
+  }
+  const verrou = LockService.getScriptLock();
+  try { verrou.waitLock(15000); } catch (e) { return { ok: false, message: 'Serveur occupé, réessayez.' }; }
+  try {
+    oublierTables_(SHEETS.PASSAGES);
+    const existants = readTable_(SHEETS.PASSAGES).filter(function (r) {
+      return String(r['AdhérentID']) === String(adherentId) && /^oui$/i.test(String(r['Manuel'] || ''));
+    });
+    const nom = archer['Prénom'] + ' ' + archer['Nom'];
+    const ligne = function (v) {
+      const n = v.niveau;
+      return {
+        // Sans date connue, la case reste vide : on n'invente pas « aujourd'hui ».
+        'Date': v.date || '', 'Code': n.code, 'Niveau': n.libelle, 'AdhérentID': String(adherentId),
+        'Archer': nom, 'Distance': n.distance, 'Blason': n.blason, 'Nb flèches': v.score === '' ? '' : n.requis,
+        'Score': v.score, 'Score à réaliser': n.seuil, 'Réussi': 'OUI', 'Séance': 'Niveau déjà acquis',
+        'Validé par': ctx.nom, 'Officiel': 'OUI', 'Manuel': 'OUI',
+      };
+    };
+    // Mises à jour en place, puis suppressions du bas vers le haut (les
+    // numéros de ligne restent justes), puis ajouts.
+    const aSupprimer = [];
+    existants.forEach(function (r) {
+      const code = String(r['Code'] || '').toUpperCase();
+      if (voulus[code] && !voulus[code].fait) {
+        updateObject_(SHEETS.PASSAGES, r._row, ligne(voulus[code]));
+        voulus[code].fait = true;
+      } else {
+        aSupprimer.push(r._row);
+      }
+    });
+    aSupprimer.sort(function (a, b) { return b - a; }).forEach(function (row) { deleteRow_(SHEETS.PASSAGES, row); });
+    let ajouts = 0;
+    Object.keys(voulus).forEach(function (code) {
+      if (voulus[code].fait) return;
+      appendObject_(SHEETS.PASSAGES, Object.assign({ 'ID': uid_('PAS'), 'Créé le': now_() }, ligne(voulus[code])));
+      ajouts++;
+    });
+    log_('niveaux_manuels', { archer: adherentId, niveaux: Object.keys(voulus).length }, ctx.id);
+  } finally {
+    verrou.releaseLock();
+  }
+  const r = apiMesFleches(jeton, adherentId);
+  r.niveauxClub = niveauxClub_();
+  r.message = 'Niveaux de ' + archer['Prénom'] + ' enregistrés.';
+  return r;
 }
 
 /** Supprime un passage noté par erreur (la partie de l'inscrit reste dans ses scores). */

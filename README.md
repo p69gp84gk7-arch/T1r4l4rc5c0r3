@@ -366,6 +366,12 @@ valent pour la blanche, la noire et la bleue).
   **passages du club** : par personne, inscrite ou non, les niveaux obtenus ; la liste des
   passages (officiels ou d'entraînement), avec suppression d'un passage noté par erreur,
   et le bouton **⚙️ Barème**.
+- **Niveaux déjà acquis** (dirigeants et admin) : dans la fiche d'un inscrit, bloc
+  *Plumes et flèches* ▸ **🏅 Niveaux déjà acquis**. On coche les plumes et flèches que
+  l'archer a déjà (avant l'application, ou dans un autre club), avec la date et le score
+  s'ils sont connus. Cocher un niveau coche ceux d'avant, qu'on peut décocher. Un niveau
+  coché compte comme obtenu — plume comprise, sans ses scores répétés. Depuis
+  *Progression ▸ Flèches ▸ Par archer*, toucher un inscrit ouvre sa fiche.
 - **Pastilles à côté des noms** (entête, classement, liste et fiche des inscrits) : la
   plus haute plume et la plus haute flèche obtenues lors d'un passage officiel. Pleine =
   obtenue ; en pointillés = à obtenir.
